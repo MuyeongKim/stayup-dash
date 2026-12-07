@@ -40,6 +40,7 @@ function onlineMapInstallSdk(unavailable,delayedFit){
     },
     create:function(provider,element,options,onDraw,onError){
       if(unavailable)return realm.Promise.reject(new Error('회귀검사: 지도 생성 불가'));
+      element.style.position='relative'; // 실제 네이버·구글 SDK처럼 지도 칸에 position:relative를 직접 넣는다
       options=options||{};
       var center=options.center?{lat:options.center.lat,lon:options.center.lon}:{lat:0,lon:0};
       var zoom=Number.isFinite(options.zoom)?options.zoom:8,destroyed=false,queued=false,created=false;

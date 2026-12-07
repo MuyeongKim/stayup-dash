@@ -39,6 +39,7 @@ try{
  await openNaver(page);
  check('처음 연결할 때 브라우저용 키와 웹 주소 등록 안내 표시',await page.locator('.map-position-key').evaluate(e=>e.open)&&await page.locator('.map-position-key').innerText().then(t=>t.includes('Client ID')&&t.includes('Client Secret')));
  await page.locator('#mapPositionKey').fill('synthetic-naver-key');await page.locator('#mapPositionConnect').click();await page.waitForFunction(()=>!document.querySelector('#mapPositionApply').disabled);
+ check('SDK가 지도 칸을 position:relative로 바꿔도 미리보기 지도 칸 높이 유지',await page.locator('#mapPositionCanvas').evaluate(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.width>200&&r.height>200&&Math.abs(r.height-p.height)<4;}));
  const previewBefore=await page.locator('#mapPositionCamera').innerText();await page.locator('.map-position-capture').focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('+');
  check('실제 키보드로 미리보기 위치·확대 변경',await page.locator('#mapPositionCamera').innerText()!==previewBefore);
  await page.locator('[data-position-preview="range"]').click();await page.locator('.map-position-capture').focus();await page.keyboard.press('ArrowRight');
