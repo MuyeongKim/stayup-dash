@@ -32,14 +32,16 @@ async function context(config={}){
       class Point{constructor(x,y){this.x=x;this.y=y;}}
       class Bounds{constructor(sw,ne){this.sw=sw;this.ne=ne;}}
       class Map{
-        constructor(el,opts){this.el=el;this.opts=opts;this.center=opts.center;this.zoom=opts.zoom;this.handlers={};this.overlays=[];this.destroyed=false;maps.push(this);}
+        constructor(el,opts){this.el=el;this.opts=opts;this.center=opts.center;this.zoom=opts.zoom;this.handlers={};this.overlays=[];this.destroyed=false;maps.push(this);
+          // 실제 네이버 v3: 만든 직후 isReady=false, 잠시 뒤 'init'. 그 전에 fitBounds를 부르면 위치만 옮기고 idle은 보내지 않는다.
+          if(fixture.naverInit){this.isReady=false;nativeTimeout(()=>{this.isReady=true;for(const fn of this.handlers.init||[])fn();},20);}}
         addListener(event,fn){(this.handlers[event]||(this.handlers[event]=[])).push(fn);return {remove:()=>{this.handlers[event]=this.handlers[event].filter(x=>x!==fn);}};}
         emit(event){for(const fn of this.handlers[event]||[])fn();if(!fixture.noProjection)for(const o of this.overlays)o.draw();}
         getCenter(){return this.center;}
         setCenter(c){this.center=c;this.emit('center_changed');}
         getZoom(){return this.zoom;}
         setZoom(z){this.zoom=Math.max(1,Math.min(21,Math.round(z)));this.emit('zoom_changed');}
-        fitBounds(bounds){this.fitCalls=(this.fitCalls||0)+1;if(fixture.noFitIdle)return;const apply=()=>{this.zoom=fixture.fitZoom||11;this.center=new LatLng(36,127);this.emit('bounds_changed');this.emit('idle');};if(fixture.deferFit)nativeTimeout(apply,fixture.deferFit);else apply();}
+        fitBounds(bounds){this.fitCalls=(this.fitCalls||0)+1;if(fixture.noFitIdle)return;if(fixture.naverInit&&!this.isReady){this.zoom=fixture.fitZoom||11;this.center=new LatLng(36,127);for(const fn of this.handlers.bounds_changed||[])fn();return;}const apply=()=>{this.zoom=fixture.fitZoom||11;this.center=new LatLng(36,127);this.emit('bounds_changed');this.emit('idle');};if(fixture.deferFit)nativeTimeout(apply,fixture.deferFit);else apply();}
         getProjection(){const m=this;return {
           fromCoordToOffset(p){return this.fromLatLngToContainerPixel(p);},
           fromOffsetToCoord(p){return this.fromContainerPixelToLatLng(p);},
@@ -56,7 +58,7 @@ async function context(config={}){
       }
       return {Map,LatLng,Point,Size:Point,LatLngBounds:Bounds,OverlayView,
         event:{addListener:(obj,e,fn)=>obj.addListener(e,fn),clearInstanceListeners:obj=>{obj.handlers={};}},
-        Event:{addListener:(obj,e,fn)=>obj.addListener(e,fn),removeListener:listener=>listener.remove()},
+        Event:Object.assign({addListener:(obj,e,fn)=>obj.addListener(e,fn),removeListener:listener=>listener.remove()},fixture.naverInit?{once:(obj,e,fn)=>{const l=obj.addListener(e,()=>{l.remove();fn();});return l;}}:{}),
         MapTypeId:{HYBRID:'hybrid',NORMAL:'normal'},RenderingType:{RASTER:'RASTER'}};
     };
     /* 카카오 가짜 SDK: 확대 단계가 거꾸로(1이 가장 가까움)이고, 이벤트 해제가 (대상, 이름, 함수) 방식이다. */
@@ -82,7 +84,13 @@ async function context(config={}){
           coordsFromContainerPoint(p){return new LatLng(m.center.getLat()-(p.y-h())/scale(),m.center.getLng()+(p.x-w())/scale());}
         };}
       }
+      // 주소·장소 검색(services): fixture.search.address / .places 로 답을 정한다. hang이면 답하지 않는다.
+      const Status={OK:'OK',ZERO_RESULT:'ZERO_RESULT',ERROR:'ERROR'};
+      const answer=(kind,query,cb,opts)=>{(window.searchCalls=window.searchCalls||[]).push({kind,query,opts});const f=(fixture.search||{})[kind]||{status:'ZERO_RESULT',items:[]};if(f.hang)return;if(f.throws)throw new Error('boom');nativeTimeout(()=>cb(f.items||[],Status[f.status]||f.status),0);};
+      class Geocoder{addressSearch(q,cb,o){answer('address',q,cb,o);}}
+      class Places{keywordSearch(q,cb,o){answer('places',q,cb,o);}}
       return {Map,LatLng,Point,LatLngBounds:Bounds,MapTypeId:{ROADMAP:1,SKYVIEW:2,HYBRID:3},
+        ...(fixture.noServices?{}:{services:{Geocoder,Places,Status}}),
         event:{addListener:(obj,e,fn)=>{obj.on(e,fn);},removeListener:(obj,e,fn)=>{obj.off(e,fn);}}};
     };
     window.finishLoad=function(provider){
@@ -124,6 +132,35 @@ for(const provider of ['naver','google']){
  });
  await run(provider+' projection timeout destroys incomplete map',async()=>{const p=await context({fastTimeout:true,noProjection:true});const result=await p.evaluate(async provider=>{const l=onlineSDK.load(provider,'test-key');finishLoad(provider);await l;const errors=[];let message='';try{await onlineSDK.create(provider,document.getElementById('map'),{geo},()=>{},m=>errors.push(m));}catch(e){message=e.message;}return {message,errors,destroyed:maps[0].destroyed};},provider);assert.match(result.message,/좌표 준비/);assert.equal(result.errors.length,1);assert.equal(result.destroyed,true);await p.close();});
 }
+await run('Kakao search: services library, address first then places, dedupe, cap 8',async()=>{
+ const places=Array.from({length:9},(_,i)=>({place_name:'장소'+i,road_address_name:i===2?'':'도로 '+i,address_name:'지번 '+i,x:String(127.1+i*0.01),y:String(35.8+i*0.01)}));
+ places[0].x='127.2409142';places[0].y='35.8998549'; // 주소 결과와 같은 곳(소수 5자리)은 한 번만
+ const search={address:{status:'OK',items:[{address_name:'전북특별자치도 완주군 소양면 대흥리',x:'127.240914',y:'35.899855',address:{address_name:'전북특별자치도 완주군 소양면 대흥리'},road_address:null},{address_name:'완주군 소양면 소양로 161',x:'127.2258',y:'35.8541',address:{address_name:'완주군 소양면 신교리 1'},road_address:{address_name:'완주군 소양면 소양로 161'}}]},places:{status:'OK',items:places}};
+ const p=await context({search});const r=await p.evaluate(async()=>{const promise=onlineSDK.search('test-key','  소양면  ');const u=new URL(requests[0].src);finishLoad('kakao');const list=await promise;return {libs:u.searchParams.get('libraries'),autoload:u.searchParams.get('autoload'),list,calls:searchCalls};});
+ assert.equal(r.libs,'services');assert.equal(r.autoload,'false');
+ assert.deepEqual(r.calls.map(c=>[c.kind,c.query,c.opts.size]),[['address','소양면',5],['places','소양면',8]]);
+ assert.equal(r.list.length,8);assert.equal(r.list[0].name,'전북특별자치도 완주군 소양면 대흥리');assert.equal(r.list[0].kind,'주소');assert.equal(r.list[0].detail,'');
+ assert.equal(r.list[1].detail,'지번 완주군 소양면 신교리 1');assert.equal(r.list[2].kind,'장소');assert.equal(r.list[2].name,'장소1');
+ assert.ok(!r.list.some(x=>x.name==='장소0'),'같은 좌표의 장소는 빠져야 함');assert.equal(r.list.find(x=>x.name==='장소2').detail,'지번 2');
+ assert.ok(r.list.every(x=>typeof x.lat==='number'&&typeof x.lon==='number'));assert.equal(r.list[0].lat,35.899855);
+ await p.close();
+});
+await run('Kakao search: empty, zero results, one side failing, both failing, timeout, missing services',async()=>{
+ const p=await context({fastTimeout:true});const r=await p.evaluate(async()=>{
+  const empty=await onlineSDK.search('test-key','   ').catch(e=>e.message);const before=requests.length;
+  const first=onlineSDK.search('test-key','없는곳');finishLoad('kakao');const none=await first;
+  fixture.search={address:{status:'ERROR'},places:{status:'OK',items:[{place_name:'소양면행정복지센터',road_address_name:'소양로 161',x:'127.2258',y:'35.8541'}]}};const half=await onlineSDK.search('test-key','소양면사무소');
+  fixture.search={address:{status:'ERROR'},places:{throws:true}};const both=await onlineSDK.search('test-key','소양').catch(e=>e.message);
+  fixture.search={address:{hang:true},places:{hang:true}};const hung=await onlineSDK.search('test-key','소양').catch(e=>e.message);
+  fixture.search={address:{status:'OK',items:[{address_name:'',x:'1',y:'2'},{address_name:'바다',x:'abc',y:'2'}]},places:{status:'ZERO_RESULT'}};const junk=await onlineSDK.search('test-key','소양');
+  return {empty,before,none,half,both,hung,junk};});
+ assert.match(r.empty,/찾을 주소/);assert.equal(r.before,0);assert.deepEqual(r.none,[]);
+ assert.equal(r.half.length,1);assert.equal(r.half[0].name,'소양면행정복지센터');assert.equal(r.half[0].detail,'소양로 161');
+ assert.match(r.both,/인터넷 연결과 카카오맵 사용 설정/);assert.match(r.hung,/인터넷 연결과 카카오맵 사용 설정/);assert.deepEqual(r.junk,[]);
+ await p.close();
+ const q=await context({noServices:true});const msg=await q.evaluate(async()=>{const promise=onlineSDK.search('test-key','소양').catch(e=>e.message);finishLoad('kakao');return await promise;});
+ assert.match(msg,/카카오 주소 검색을 불러오지 못했습니다/);await q.close();
+});
 await run('Kakao load: appkey + autoload=false, no callback, waits for kakao.maps.load',async()=>{
  const p=await context();const r=await p.evaluate(async()=>{let done=false;const raw=onlineSDK.load('kakao','abc&appkey=evil');const same=raw===onlineSDK.load('kakao','abc&appkey=evil');const promise=raw.then(()=>{done=true;});const u=new URL(requests[0].src);finishLoad('kakao');await new Promise(r=>setTimeout(r,0));const early=done;await promise;let msg='';try{await onlineSDK.load('kakao','other-key');}catch(e){msg=e.message;}return {same,host:u.host,path:u.pathname,key:u.searchParams.get('appkey'),autoload:u.searchParams.get('autoload'),callback:u.searchParams.has('callback'),keys:u.searchParams.getAll('appkey').length,early,count:requests.length,msg};});
  assert.equal(r.same,true);assert.equal(r.host,'dapi.kakao.com');assert.equal(r.path,'/v2/maps/sdk.js');assert.equal(r.key,'abc&appkey=evil');assert.equal(r.keys,1);assert.equal(r.autoload,'false');assert.equal(r.callback,false);assert.equal(r.count,1);assert.match(r.msg,/새로고침/);await p.close();
@@ -158,6 +195,9 @@ await run('Kakao destroy removes every listener, empties the area and stops proj
 });
 await run('external SDK global is not silently adopted',async()=>{const p=await context();const result=await p.evaluate(async()=>{window.google={maps:fakeApi('google')};let msg='';try{await onlineSDK.load('google','test-key');}catch(e){msg=e.message;}return {msg,count:requests.length};});assert.match(result.msg,/이미 존재/);assert.equal(result.count,0);await p.close();});
 await run('external Kakao SDK global is not silently adopted',async()=>{const p=await context();const result=await p.evaluate(async()=>{window.kakao={maps:fakeKakao()};let msg='';try{await onlineSDK.load('kakao','test-key');}catch(e){msg=e.message;}return {msg,count:requests.length};});assert.match(result.msg,/이미 존재/);assert.equal(result.count,0);await p.close();});
+await run('Naver initial fit waits for the SDK init signal instead of timing out',async()=>{
+ const p=await context({naverInit:true,fastTimeout:true,fitZoom:11});const r=await p.evaluate(async()=>{const l=onlineSDK.load('naver','test-key');finishLoad('naver');await l;const errors=[];const a=await Promise.race([onlineSDK.create('naver',document.getElementById('map'),{geo},()=>{},e=>errors.push(e.message)),new Promise(r=>setTimeout(()=>r(null),1500))]);return {ok:!!a,zoom:a&&a.getZoom(),errors,fits:maps[0].fitCalls,readyAtFit:maps[0].isReady};});assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.zoom,11);assert.deepEqual(r.errors,[]);assert.equal(r.fits,1);assert.equal(r.readyAtFit,true);await p.close();
+});
 await run('initial asynchronous fit settles before create resolves',async()=>{
  const p=await context({deferFit:100,fitZoom:11});const r=await p.evaluate(async()=>{const l=onlineSDK.load('google','test-key');finishLoad('google');await l;let resolved=false;const promise=onlineSDK.create('google',document.getElementById('map'),{geo},()=>{},()=>{}).then(a=>{resolved=true;return a;});await new Promise(r=>setTimeout(r,35));const early=resolved;const a=await promise;return {early,zoom:a.getZoom()};});assert.equal(r.early,false);assert.equal(r.zoom,11);await p.close();
 });

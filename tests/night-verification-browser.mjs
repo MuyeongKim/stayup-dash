@@ -320,9 +320,9 @@ try{
     check('조종자 사유: 투입 시각 전',(await why())==='1호기 조종자 확인 필요(늦은조종 투입 시각 전)',await why());
     await page.locator('#tab-quick').click();
     check('입력 화면 조종자 줄도 같은 말',(await page.locator('[data-drone-quick="quick"] .dq-row.pilot .dq-state').first().innerText()).includes('늦은조종 투입 시각 전'));
-    check('노트북 판정 줄은 제한 비행이면 주의 색·▲',await page.evaluate(()=>{const e=document.getElementById('consoleVerdictReason');return document.getElementById('verdictHelp').dataset.verdictLevel==='warn'&&getComputedStyle(e,'::before').content.includes('▲');}));
+    check('노트북 판정 줄은 제한 비행이면 주의 색·▲',await page.evaluate(()=>{const e=document.getElementById('mobileVerdictText');return e.closest('.mobile-verdict').dataset.verdictLevel==='warn'&&getComputedStyle(e,'::before').content.includes('▲');}));
     await page.evaluate(()=>{S.safety.nightApproval=true;S.weather.observedAt=Date.now();S.weather.wind=15;commit();});await page.waitForTimeout(300);
-    check('노트북 판정 줄은 비행 불가면 위험 색·■',await page.evaluate(()=>{const e=document.getElementById('consoleVerdictReason');return document.getElementById('verdictHelp').dataset.verdictLevel==='danger'&&e.textContent.startsWith('비행 불가')&&getComputedStyle(e,'::before').content.includes('■')&&getComputedStyle(e).color!==getComputedStyle(document.getElementById('verdictCount')).color;}));
+    check('노트북 판정 줄은 비행 불가면 위험 색·■',await page.evaluate(()=>{const e=document.getElementById('mobileVerdictText');return e.closest('.mobile-verdict').dataset.verdictLevel==='danger'&&e.textContent.startsWith('비행 불가')&&getComputedStyle(e,'::before').content.includes('■')&&getComputedStyle(e).color!==getComputedStyle(e,'::after').color;}));
     await page.evaluate(()=>{S.weather.wind=4;commit();});
     await page.locator('[data-field-action="message"]').first().click();await page.locator('#fieldMessageText').fill('B구역 하천변 우선 수색');await page.locator('#fieldMessagePublish').click();
     const stamp=/^현재 우선 지시 · \d\d:\d\d 지시$/;

@@ -25,7 +25,7 @@ function onlineMapSignature(){return JSON.stringify({
   generation:W.S.grid.generation,events:W.S.events,drones:W.S.drones
 });}
 function onlineMapInstallSdk(unavailable,delayedFit){
-  var realm=W,instances=[],loads=[];
+  var realm=W,instances=[],loads=[],searches=[];
   function mercator(point){
     var lat=Math.max(-85,Math.min(85,point.lat)),sin=Math.sin(lat*Math.PI/180);
     return {x:(point.lon+180)/360,y:0.5-Math.log((1+sin)/(1-sin))/(4*Math.PI)};
@@ -33,7 +33,21 @@ function onlineMapInstallSdk(unavailable,delayedFit){
   function inverse(point){
     return {lat:Math.atan(Math.sinh(Math.PI*(1-2*point.y)))*180/Math.PI,lon:point.x*360-180};
   }
+  // 주소·장소 검색 대역: 정해진 검색어만 답한다(카카오 서버를 부르지 않는다).
+  var places={
+    '소양면':[{name:'전북특별자치도 완주군 소양면',detail:'',lat:35.8611,lon:127.2321,kind:'주소'},
+      {name:'소양면행정복지센터',detail:'전북특별자치도 완주군 소양면 소양로 161',lat:35.85418,lon:127.225855,kind:'장소'},
+      {name:'소양초등학교',detail:'전북특별자치도 완주군 소양면 소양로 166',lat:35.8551,lon:127.2269,kind:'장소'}],
+    '소양면사무소':[{name:'소양면행정복지센터',detail:'전북특별자치도 완주군 소양면 소양로 161',lat:35.85418,lon:127.225855,kind:'장소'}],
+    '없는곳':[]
+  };
   realm.onlineSDK={
+    search:function(key,query){
+      searches.push({key:key,query:query});
+      if(unavailable)return realm.Promise.reject(new Error('회귀검사: 주소 검색 불가'));
+      var list=(realm.__placeSearchFixture||places)[String(query).trim()]||[];
+      return realm.Promise.resolve(list.map(function(p){return {name:p.name,detail:p.detail,lat:p.lat,lon:p.lon,kind:p.kind};}));
+    },
     load:function(provider,key){
       loads.push({provider:provider,key:key});
       return unavailable?realm.Promise.reject(new Error('회귀검사: 지도 연결 불가')):realm.Promise.resolve();
@@ -89,7 +103,7 @@ function onlineMapInstallSdk(unavailable,delayedFit){
       draw();return realm.Promise.resolve(adapter);
     }
   };
-  return {instances:instances,loads:loads,current:function(){
+  return {instances:instances,loads:loads,searches:searches,current:function(){
     var host=realm.document.getElementById('consMap');
     return instances.filter(function(item){return !item.isDestroyed()&&item.element.isConnected&&host&&host.contains(item.element);}).pop();
   }};

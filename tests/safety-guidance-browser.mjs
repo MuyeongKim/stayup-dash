@@ -18,7 +18,7 @@ const context=await browser.newContext({viewport:{width:1366,height:900},deviceS
 const results=[],errors=[],alerts=[];
 const check=(name,pass,detail)=>{results.push({name,pass:!!pass,detail});console.log((pass?'PASS ':'FAIL ')+name);};
 async function stage(page,kind){await page.evaluate(kind=>{const now=Date.now();S.safety.approval='unknown';S.safety.agencies='';S.weather.auto=false;S.weather.src='manual';S.weather.lat=S.mission.lat;S.weather.lon=S.mission.lon;S.weather.wind=4.2;S.weather.gust=7.8;S.weather.rain=false;S.weather.confirmed=true;S.weather.confirmedAt=now;S.weather.observedAt=kind==='missing'?0:kind==='future'?now+10*60000:now-31*60000;commit();},kind);}
-async function revealReason(page){await page.locator('#tab-quick').click();if(!await page.locator('#verdictHelp').evaluate(e=>e.open))await page.locator('#verdictHelp>summary').click();await page.locator('#verdictReasons [data-path-target="weather.observedAt"]').click();}
+async function revealReason(page){await page.locator('#tab-quick').click();if(!await page.locator('#verdictHelp').evaluate(e=>e.open))await page.locator('#mobileVerdictText').click();await page.locator('#verdictReasons [data-path-target="weather.observedAt"]').click();}
 async function position(page){return page.locator('[data-path="weather.observedAt"]').evaluate(e=>{const r=e.getBoundingClientRect(),b=document.querySelector('.console-workspace-bar'),s=document.querySelector('.mobile-verdict'),n=document.querySelector('.ct-nav'),bottom=document.querySelector('.mobile-nav');const top=getComputedStyle(b).position==='sticky'?b.getBoundingClientRect().bottom:Math.max(getComputedStyle(s).position==='fixed'?s.getBoundingClientRect().bottom:0,getComputedStyle(n).position==='sticky'?n.getBoundingClientRect().bottom:0);return {focused:e===document.activeElement||e.disabled&&document.activeElement===e.closest('label'),disabled:e.disabled,top:r.top,bottom:r.bottom,width:r.width,limitTop:top,limitBottom:bottom&&getComputedStyle(bottom).position==='fixed'?bottom.getBoundingClientRect().top:innerHeight};});}
 const fits=p=>p.focused&&p.top>=p.limitTop&&p.bottom<=p.limitBottom;
 try{
@@ -49,7 +49,7 @@ try{
   await page.locator('[data-act="confirmweather"]').click();
   check('명시적 기상 확인 후에도 별도의 미확인 비행승인을 자동 처리하지 않음',await page.evaluate(()=>weatherStatus(new Date()).ok&&S.weather.confirmed&&S.safety.approval==='unknown'&&flightVerdict(new Date()).lv!=='ok'));
   await stage(page,'stale');await page.evaluate(()=>{S.weather.lat+=.1;commit();});
-  await page.locator('#tab-quick').click();if(!await page.locator('#verdictHelp').evaluate(e=>e.open))await page.locator('#verdictHelp>summary').click();
+  await page.locator('#tab-quick').click();if(!await page.locator('#verdictHelp').evaluate(e=>e.open))await page.locator('#mobileVerdictText').click();
   check('관측 위치 불일치는 기존 현장 좌표 확인 경로 유지',await page.locator('#verdictReasons [data-path-target="mission.lat"]').count()>0);
   await stage(page,'stale');const owner=await page.evaluate(()=>exportPayload(true));
   const viewer=await context.newPage();viewer.on('pageerror',e=>errors.push(e.message));await viewer.goto(url);await viewer.waitForFunction(()=>typeof S==='object'&&!ownsEditorLock());

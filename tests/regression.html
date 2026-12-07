@@ -642,9 +642,10 @@ async function run(){
   W.renderHeader();            /* 표출 화면은 숨어 있어도 값은 쓰인다 */
   W.refreshConsoleKpi();
   var cells = [...W.document.querySelectorAll('#ctKpi .ck')];
-  ok('조작 패널 상단에 KPI 네 칸이 있다', cells.length === 4);
+  /* 입력 화면은 판정을 고정 판정 줄 한 곳에서만 보여 주므로 KPI 줄은 세 칸이다. */
+  ok('조작 패널 상단에 KPI 세 칸이 있다(판정은 고정 판정 줄)', cells.length === 3);
 
-  var boardVals = ['vGolden','vSunset','vFlight','vElapsed'].map(function(id){
+  var boardVals = ['vGolden','vSunset','vElapsed'].map(function(id){
     return W.document.getElementById(id).textContent.trim();
   });
   var consVals = cells.map(function(el){
@@ -652,18 +653,19 @@ async function run(){
     return (b ? b.textContent : '') + (sm ? sm.textContent : '');
   });
   ok('표출 화면과 조작 패널의 KPI 값이 일치한다',
-    boardVals.length === 4 && consVals.length === 4
+    boardVals.length === 3 && consVals.length === 3
     && boardVals.every(function(v,i){ return v === consVals[i]; }),
     boardVals.join(' / ') + '  ⟷  ' + consVals.join(' / '));
 
   ok('골든타임·출동경과에 단위가 붙는다',
-    /(남음|초과)$/.test(boardVals[0]) && /경과$/.test(boardVals[3]),
-    boardVals[0] + ' · ' + boardVals[3]);
+    /(남음|초과)$/.test(boardVals[0]) && /경과$/.test(boardVals[2]),
+    boardVals[0] + ' · ' + boardVals[2]);
 
   var fLv = W.kpiFlight(new Date()).lv;
   ok('판정 등급이 양쪽에서 같다',
     W.document.getElementById('kFlight').className.indexOf('lv-' + fLv) >= 0
-    && cells[2].className.indexOf('ck-' + fLv) >= 0, fLv);
+    && W.document.querySelector('#consoleRoot .mobile-verdict').dataset.verdictLevel === fLv
+    && !W.document.querySelector('#ctKpi').textContent.includes('판정'), fLv);
 
   /* 값이 바뀌면 갱신되는지 (1초 주기가 호출하는 함수) */
   W.S.subject.missingAt = ''; W.commit();

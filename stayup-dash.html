@@ -967,6 +967,11 @@ summary:focus-visible{outline:3px solid #7DD3FC;outline-offset:2px}
 .mobile-verdict,.mobile-nav,.mobile-more{display:none}
 /* 입력 화면 판정 줄: 벽 화면과 같은 등급 색·모양(■ 불가 · ▲ 제한) */
 .cons .mobile-verdict[data-verdict-level="warn"] #mobileVerdictText{color:var(--warn);border-color:var(--warn);font-weight:750}
+.cons .mobile-verdict[data-verdict-level="danger"] #mobileVerdictText{color:var(--danger);border-color:var(--danger);font-weight:800}
+.cons .mobile-verdict[data-verdict-level="danger"] #mobileVerdictText::before{content:"\25A0\00A0"}
+.cons .mobile-verdict[data-verdict-level="warn"] #mobileVerdictText::before{content:"\25B2\00A0"}
+/* 판정은 고정 줄 한 곳에만 둔다. 이유 목록은 그 줄을 눌렀을 때만 펼친다. */
+.cons #verdictHelp:not([open]){display:none}
 .cons input,.cons select,.cons textarea{scroll-margin-top:180px;scroll-margin-bottom:90px}
 @media(max-width:900px){.quick-grid{grid-template-columns:1fr}}
 @media(max-width:480px){
@@ -1505,7 +1510,9 @@ html{scrollbar-color:var(--control-border) transparent}
 .console-emergency{display:flex;align-items:stretch}
 .console-emergency #btnManned{width:auto;min-height:44px;padding:8px 12px;font-size:13px;white-space:normal}
 .cons .ct-nav{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding:12px 2px 10px;border-bottom:2px solid #46718B;scrollbar-width:thin}
-.cons .ct-nav button{position:relative;flex:0 0 auto;min-height:44px;padding:10px 15px;border-radius:6px;border:1px solid var(--control-border);background:var(--surface);color:#C3D1DF;font-size:14px;line-height:1.25}
+.cons .ct-nav .ct-group{flex:0 0 auto;align-self:center;font-size:12px;font-weight:800;letter-spacing:.04em;color:var(--muted);padding:0 2px}
+.cons .ct-nav .ct-group:not(:first-child){margin-left:6px;padding-left:12px;border-left:1px solid var(--border2)}
+.cons .ct-nav button{position:relative;flex:0 0 auto;min-height:44px;padding:10px 13px;border-radius:6px;border:1px solid var(--control-border);background:var(--surface);color:#C3D1DF;font-size:14px;line-height:1.25}
 .cons .ct-nav button[aria-selected="true"]{background:var(--tab-selected);color:var(--tab-on-selected);border-color:var(--tab-selected);font-weight:850;box-shadow:inset 0 -4px 0 #1687BD}
 .cons .ct-nav button:focus-visible{outline:3px solid #fff;outline-offset:-4px}
 .cons .ct-nav button[aria-selected="true"]:focus-visible{outline-color:var(--tab-on-selected)}
@@ -1518,6 +1525,24 @@ html{scrollbar-color:var(--control-border) transparent}
 .cons .console-panel input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
 .cons .console-panel select,.cons .console-panel textarea{border-color:#627C91;background:#0C141D}
 .cons .console-panel input:focus-visible,.cons .console-panel select:focus-visible,.cons .console-panel textarea:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+/* 노트북: 고정 띠를 얇게. 넓은 화면은 우선 지시와 판정·유인기 경보를 한 줄에 둔다. */
+@media(min-width:1001px){
+  .console-workspace-bar{padding-top:6px;margin-bottom:12px}
+  .cons .ct-nav{padding:8px 2px 8px;gap:5px}
+  .cons .ct-nav button{padding:10px 10px}
+  .console-alert-row #mobileVerdictText{display:flex;align-items:center;gap:4px}
+  .console-alert-row #mobileVerdictText::after{content:attr(data-count) " ▾";margin-left:auto;padding-left:10px;flex:0 0 auto;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+  .console-alert-row #mobileVerdictText[aria-expanded="true"]::after{content:attr(data-count) " ▴"}
+}
+@media(min-width:1200px){
+  .cons .console-workspace-bar .operation-brief{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;align-items:stretch}
+  .cons .console-workspace-bar .console-emergency #btnManned{max-width:190px}
+  /* 칸이 좁아져 한글 낱말이 중간에서 잘리지 않게(예: 일/몰, 착/륙) 띄어쓰기에서만 줄을 바꾼다. */
+  .cons .console-workspace-bar .operation-brief{word-break:keep-all;overflow-wrap:anywhere}
+  .cons .console-workspace-bar .operation-brief:has(#consolePriority.is-expanded){align-items:start}
+  .cons .console-workspace-bar .console-alert-row{margin-top:0}
+  .cons .console-workspace-bar .brief-attn{grid-column:1/-1}
+}
 @media(max-width:600px){
   .console-alert-row{flex-wrap:wrap}
   .console-alert-row .mobile-verdict{flex-basis:100%}
@@ -1566,6 +1591,23 @@ html{scrollbar-color:var(--control-border) transparent}
 .field-dialog .message-current{display:grid;gap:3px;padding:8px 10px;border:1px dashed var(--control-border);border-radius:6px;font-size:14px;overflow-wrap:anywhere}
 .field-dialog .message-current b{font-size:12.5px;color:var(--muted)}
 .field-dialog .message-count{margin:-4px 0 8px;font-size:13px;color:var(--muted);text-align:right}
+.place-search{margin:10px 0 12px}
+.place-search label.f,.field-dialog .place-search label.f{margin:0 0 5px}
+.place-search-row{display:flex;gap:8px;align-items:stretch}
+.place-search .place-search-row input,.field-dialog .place-search .place-search-row input{flex:1 1 0;width:auto;min-width:0;min-height:44px;margin:0;box-sizing:border-box}
+.place-search-row .btn{flex:0 0 auto;min-height:44px;min-width:72px}
+.place-results{display:grid;gap:6px;margin-top:8px;max-height:252px;overflow:auto;overscroll-behavior:contain}
+.place-result{display:grid;gap:2px;width:100%;min-height:44px;padding:8px 10px;text-align:left;font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--control-border);border-radius:6px;cursor:pointer}
+.place-result b{font-size:15px;font-weight:750;overflow-wrap:anywhere}
+.place-result span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.place-result:hover{border-color:var(--info)}
+.place-result[aria-pressed="true"]{border-color:var(--info);box-shadow:inset 4px 0 0 var(--info)}
+.place-result:focus-visible{outline:3px solid var(--info);outline-offset:1px}
+.place-note{margin:6px 0 0;min-height:1.3em;font-size:13.5px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.place-note:empty{min-height:0;margin:0}
+.place-note[data-kind="ok"]{color:var(--info)}
+.place-note[data-kind="warn"]{color:var(--warn)}
+.place-note[data-kind="err"]{color:var(--danger)}
 .field-dialog-safety [data-field-close][hidden]{display:none}
 .field-dialog-safety:not(.danger){border:0;border-bottom:1px solid var(--border);border-radius:0;padding:0 0 8px;color:var(--muted)}
 .field-dialog-safety{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;border:1px solid var(--control-border);border-radius:6px;margin:8px 0;font-size:13px}.field-dialog-safety>span{flex:1 1 240px}.field-dialog-safety .btn{font-size:13px}.field-dialog-safety.danger{background:#7f1d1d;color:#fff}
@@ -2344,6 +2386,71 @@ function coordinateStatus(){
     return {ok:false,confirmed:false,why:'현장 좌표 미입력 또는 범위 오류'};
   return {ok:true,confirmed:!!S.mission.coordsConfirmedAt,lat:lat,lon:lon,
     why:S.mission.coordsConfirmedAt?'':'현장 좌표 확인 미완료'};
+}
+/* 붙여넣은 좌표 글을 읽는다. 소수(35.8899, 127.2211), 도·분·초(35°53'23.6"N 127°13'16"E · 35도 53분 23.6초),
+   북위·동경 표기를 받는다. 다른 글자가 섞여 있으면 주소로 보고 null을 돌려준다.
+   글자 표시가 없으면 앞이 위도다. 앞 숫자가 90을 넘고 뒤 숫자가 90 이하면 경도·위도 순서로 보고 바꿔 읽는다(swapped). */
+function parseCoordinateText(text){
+  var s=String(text==null?'':text)
+    .replace(/북위/g,' N ').replace(/남위/g,' S ').replace(/동경/g,' E ').replace(/서경/g,' W ')
+    .replace(/[º˚]/g,'°').replace(/도/g,'°')
+    .replace(/[″“”〃]/g,'"').replace(/[′’‘´`]/g,"'").replace(/''/g,'"')
+    .replace(/분/g,"'").replace(/초/g,'"').replace(/[，、]/g,',')
+    .toUpperCase();
+  if(!/\d/.test(s)||/[^\s\d.,;:+\-°'"NSEW\/()]/.test(s))return null;
+  var tokens=[],re=/([NSEW])|([-+]?)(\d+(?:\.\d*)?|\.\d+)\s*([°'"])?/g,m;
+  while((m=re.exec(s))){
+    if(m[1]){tokens.push({h:m[1]});continue;}
+    // 숫자 바로 뒤의 '-'는 부호가 아니라 구분 기호다(35.88-127.22).
+    var signed=m[2]&&!(m.index>0&&/[\d.]/.test(s.charAt(m.index-1)));
+    tokens.push({v:Number(m[3]),neg:signed&&m[2]==='-',u:m[4]||'',dot:m[3].indexOf('.')>=0});
+  }
+  var nums=[],letters=[];
+  tokens.forEach(function(t,i){t.i=i;if(t.h)letters.push(t);else nums.push(t);});
+  if(nums.length<2||nums.length>6||letters.length>2)return null;
+  var groups=[];
+  if(nums.some(function(t){return t.u;})){
+    var cur=null;
+    for(var k=0;k<nums.length;k++){
+      var t=nums[k],prev=cur&&cur.parts[cur.parts.length-1];
+      if(t.u==='°'){cur={parts:[t]};groups.push(cur);}
+      else if(t.u==="'"){if(!cur||cur.parts.length!==1)return null;cur.parts.push(t);}
+      else if(t.u==='"'){if(!cur||cur.parts.length>2)return null;if(cur.parts.length===1)cur.parts.push({v:0,u:"'",i:t.i});cur.parts.push(t);}
+      else if(cur&&cur.parts.length<3&&t.v<60&&Number.isInteger(prev.v))cur.parts.push(t);
+      else{cur={parts:[t]};groups.push(cur);}
+    }
+  }else{
+    if(nums.length%2)return null;
+    var per=nums.length/2;
+    // 소수점 없는 숫자 두 개(예: 123-4 번지)는 좌표로 보지 않는다.
+    if(per===1&&!letters.length&&!nums[0].dot&&!nums[1].dot)return null;
+    groups=[{parts:nums.slice(0,per)},{parts:nums.slice(per)}];
+  }
+  if(groups.length!==2)return null;
+  var prefix=!!tokens[0].h;
+  for(var j=0;j<letters.length;j++){
+    var at=letters[j].i,target=null;
+    if(prefix)target=groups.find(function(g){return g.parts[0].i>at;});
+    else for(var g=groups.length-1;g>=0;g--){if(groups[g].parts[groups[g].parts.length-1].i<at){target=groups[g];break;}}
+    if(!target||target.h)return null;
+    target.h=letters[j].h;
+  }
+  function value(group){
+    var p=group.parts,deg=p[0],min=p[1],sec=p[2];
+    if((min&&(min.neg||min.v>=60||!Number.isInteger(deg.v)))||(sec&&(sec.neg||sec.v>=60||!Number.isInteger(min.v))))return NaN;
+    var x=deg.v+(min?min.v/60:0)+(sec?sec.v/3600:0);
+    if(deg.neg||group.h==='S'||group.h==='W')x=-x;
+    return Math.round(x*1e7)/1e7;
+  }
+  var a=groups[0],b=groups[1],va=value(a),vb=value(b),lat,lon,swapped=false;
+  var axisA=a.h?(/[NS]/.test(a.h)?'lat':'lon'):'',axisB=b.h?(/[NS]/.test(b.h)?'lat':'lon'):'';
+  if(axisA&&axisA===axisB)return null;
+  if(axisA==='lon'||axisB==='lat'){lat=vb;lon=va;}
+  else if(axisA==='lat'||axisB==='lon'){lat=va;lon=vb;}
+  else if(Math.abs(va)>90&&Math.abs(vb)<=90){lat=vb;lon=va;swapped=true;}
+  else{lat=va;lon=vb;}
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  return {lat:lat,lon:lon,swapped:swapped};
 }
 function invalidateSafetyContext(){
   S.mission.coordsConfirmedAt=0;
@@ -3958,6 +4065,8 @@ var onlineSDK = (function () {
         // 카카오는 callback 주소 인자가 없다. 파일을 받은 뒤 kakao.maps.load로 준비 완료를 기다린다.
         url.searchParams.set('appkey', key);
         url.searchParams.set('autoload', 'false');
+        // 주소·장소 검색(Geocoder·Places)도 같은 JavaScript 키로 함께 불러온다.
+        url.searchParams.set('libraries', 'services');
         script.onload = function () {
           var maps = window.kakao && window.kakao.maps;
           if (maps && typeof maps.load === 'function') maps.load(function () { window[callbackName](); });
@@ -4349,7 +4458,22 @@ var onlineSDK = (function () {
           overlay.setMap(map);
         }
         if (!initialFitted) {
-          fitBounds(options.geo).then(function () { initialFitted = true; queueDraw(); }, fail);
+          var startInitialFit = function () {
+            if (disposed || !map) return;
+            fitBounds(options.geo).then(function () { initialFitted = true; queueDraw(); }, fail);
+          };
+          // 네이버는 지도 준비('init') 전에 범위를 맞추면 위치는 바로 옮기지만 끝났다는 신호(idle)를 보내지 않는다.
+          // 기본 2km 범위처럼 처음 확대 단계와 맞춘 단계가 같으면 새로고침할 때마다 12초 뒤 '범위 맞춤 시간 초과'가 났다.
+          // 준비 신호를 받은 뒤 맞춘다. 신호가 오지 않으면 3초 뒤 그대로 맞춘다.
+          if (provider === 'naver' && map.isReady === false && api.Event && typeof api.Event.once === 'function') {
+            var initialFitStarted = false, initWait = 0;
+            var beginInitialFit = function () {
+              if (initialFitStarted) return;
+              initialFitStarted = true; clearTimeout(initWait); startInitialFit();
+            };
+            api.Event.once(map, 'init', beginInitialFit);
+            initWait = setTimeout(beginInitialFit, 3000);
+          } else startInitialFit();
         }
         if (typeof ResizeObserver === 'function') {
           observer = new ResizeObserver(resize);
@@ -4361,7 +4485,60 @@ var onlineSDK = (function () {
       }
     });
   }
-  return { load: load, create: create };
+  /* 주소·장소 검색: 카카오 지도 SDK의 services 묶음을 쓴다. JavaScript 키만 쓰고 비밀 키는 쓰지 않는다.
+     주소(지번·도로명·행정구역)를 먼저, 장소 이름(건물·시설)을 뒤에 붙여 최대 8곳을 돌려준다. */
+  var SEARCH_TIMEOUT = 10000;
+  function search(key, query) {
+    query = String(query || '').trim();
+    if (!query) return Promise.reject(asError('찾을 주소나 장소 이름을 입력하세요.'));
+    return load('kakao', key).then(function (api) {
+      var services = api && api.services;
+      if (!services || typeof services.Geocoder !== 'function' || typeof services.Places !== 'function') {
+        throw asError('카카오 주소 검색을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 검색하세요.');
+      }
+      var Status = services.Status || {};
+      function ask(run) {
+        return new Promise(function (resolve) {
+          var settled = false;
+          var timer = setTimeout(function () { if (!settled) { settled = true; resolve({ error: true, items: [] }); } }, SEARCH_TIMEOUT);
+          function done(answer) { if (settled) return; settled = true; clearTimeout(timer); resolve(answer); }
+          try {
+            run(function (result, status) {
+              if (status === Status.OK && Array.isArray(result)) done({ items: result });
+              else if (status === Status.ZERO_RESULT) done({ items: [] });
+              else done({ error: true, items: [] });
+            });
+          } catch (_) { done({ error: true, items: [] }); }
+        });
+      }
+      var geocoder = new services.Geocoder(), places = new services.Places();
+      return Promise.all([
+        ask(function (cb) { geocoder.addressSearch(query, cb, { size: 5 }); }),
+        ask(function (cb) { places.keywordSearch(query, cb, { size: 8 }); })
+      ]).then(function (answers) {
+        var list = [];
+        function add(name, detail, y, x, kind) {
+          var lat = Number(y), lon = Number(x);
+          if (!name || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+          // 주소와 장소가 같은 곳(약 2m 안)을 가리키면 앞의 것 하나만 남긴다.
+          if (list.some(function (p) { return Math.abs(p.lat - lat) < 2e-5 && Math.abs(p.lon - lon) < 2e-5; })) return;
+          list.push({ name: String(name), detail: String(detail || ''), lat: lat, lon: lon, kind: kind });
+        }
+        answers[0].items.forEach(function (r) {
+          var road = r.road_address && r.road_address.address_name, lot = r.address && r.address.address_name;
+          add(r.address_name, road && road !== r.address_name ? '도로명 ' + road : lot && lot !== r.address_name ? '지번 ' + lot : '', r.y, r.x, '주소');
+        });
+        answers[1].items.forEach(function (r) {
+          add(r.place_name, r.road_address_name || r.address_name || '', r.y, r.x, '장소');
+        });
+        if (!list.length && answers[0].error && answers[1].error) {
+          throw asError('주소 검색에 실패했습니다. 인터넷 연결과 카카오맵 사용 설정을 확인한 뒤 다시 검색하세요.');
+        }
+        return list.slice(0, 8);
+      });
+    });
+  }
+  return { load: load, create: create, search: search };
 })();
 
 /* 온라인 배경은 선택한 경우에만 SDK를 불러온다. 출동 데이터와 인증 설정은 분리한다. */
@@ -4407,6 +4584,94 @@ function onlineEnvironmentError(source){
   if(navigator.onLine===false)return '인터넷 연결이 끊겼습니다. 연결 후 다시 시도하거나 지도·현장 사진을 선택하세요.';
   return '';
 }
+/* 주소·장소·좌표 찾기 칸. 좌표로 읽히면 인터넷 없이 바로 고르고, 아니면 카카오 주소·장소 검색 결과를 보여 준다.
+   고른 곳을 어디에 쓸지는 칸마다 다르다: 대화창은 box.placePick, 다시 그려지는 설정 칸은 placeSearchPickers[대상]. */
+var placeSearchSeq=0,placeSearchPickers=Object.create(null),placeSearchQueries=Object.create(null);
+function placeSearchHtml(id,target,label){
+  return '<div class="place-search" data-place-search="'+esc(target)+'">'
+    +'<label class="f" for="'+esc(id)+'"><span>'+esc(label||'주소·장소·좌표로 찾기')+'</span></label>'
+    +'<div class="place-search-row"><input id="'+esc(id)+'" type="text" data-place-query value="'+esc(placeSearchQueries[target]||'')+'" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="예: 소양면 대흥리 · 소양면사무소 · 35.8899, 127.2211"><button type="button" class="btn" data-place-go>찾기</button></div>'
+    +'<div class="place-results" data-place-results role="group" aria-label="검색 결과" hidden></div>'
+    +'<p class="place-note" data-place-note role="status" aria-live="polite"></p></div>';
+}
+function placeSearchNote(box,text,kind){var note=box.querySelector('[data-place-note]');if(!note)return;note.textContent=text||'';note.dataset.kind=kind||'';}
+function placeSearchFormat(place){return place.lat.toFixed(6)+', '+place.lon.toFixed(6);}
+function placeSearchPick(box,place){
+  var pick=box.placePick||placeSearchPickers[box.dataset.placeSearch];
+  if(typeof pick==='function')pick(place,box);
+}
+async function runPlaceSearch(box){
+  var input=box.querySelector('[data-place-query]'),results=box.querySelector('[data-place-results]'),go=box.querySelector('[data-place-go]');
+  var query=input.value.trim(),own=String(++placeSearchSeq);
+  box.dataset.searchSeq=own;box.placeResults=null;results.hidden=true;results.replaceChildren();go.disabled=false;
+  placeSearchQueries[box.dataset.placeSearch]=query;
+  if(!query){placeSearchNote(box,'찾을 주소·장소 이름이나 위도·경도를 입력하세요.','warn');input.focus();return;}
+  var point=parseCoordinateText(query);
+  if(point){
+    placeSearchNote(box,'좌표로 읽었습니다: '+placeSearchFormat(point)+(point.swapped?' · 경도·위도 순서로 보여 바꿔 읽었습니다.':''),'ok');
+    placeSearchPick(box,{name:'입력한 좌표',detail:'',lat:point.lat,lon:point.lon,kind:'좌표',swapped:point.swapped});return;
+  }
+  var key=getOnlineKeys().kakao;
+  if(!/^https?:$/.test(location.protocol)){placeSearchNote(box,'주소 검색은 웹 주소(HTTPS 또는 localhost)로 연 화면에서만 됩니다. 위도·경도를 직접 입력하세요.','warn');return;}
+  if(!key){placeSearchNote(box,'주소 검색에는 카카오 JavaScript 키가 필요합니다. 지도 바꾸기 → 온라인 지도 연결 설정에서 키를 저장하거나, 위도·경도를 직접 입력하세요.','warn');return;}
+  if(navigator.onLine===false){placeSearchNote(box,'인터넷이 끊겨 주소 검색을 할 수 없습니다. 위도·경도를 직접 입력하세요.','warn');return;}
+  placeSearchNote(box,'찾는 중…','');go.disabled=true;
+  try{
+    var list=await onlineSDK.search(key,query);
+    if(box.dataset.searchSeq!==own||!box.isConnected)return;
+    if(!list.length){placeSearchNote(box,'찾지 못했습니다. 시·군, 읍·면, 리 이름이나 건물·장소 이름으로 다시 검색하세요.','warn');return;}
+    box.placeResults=list;
+    if(list.length===1){placeSearchNote(box,'찾은 곳: '+list[0].name+' · '+placeSearchFormat(list[0]),'ok');placeSearchPick(box,list[0]);return;}
+    results.replaceChildren.apply(results,list.map(function(place,i){
+      var button=document.createElement('button'),name=document.createElement('b'),detail=document.createElement('span');
+      button.type='button';button.className='place-result';button.dataset.placeIndex=String(i);button.setAttribute('aria-pressed','false');
+      name.textContent=place.name;detail.textContent=[place.kind,place.detail].filter(Boolean).join(' · ');
+      button.append(name,detail);return button;
+    }));
+    results.hidden=false;placeSearchNote(box,list.length+'곳을 찾았습니다. 맞는 곳을 누르세요.','');
+  }catch(error){
+    if(box.dataset.searchSeq===own&&box.isConnected)placeSearchNote(box,error&&error.message?error.message:'주소 검색에 실패했습니다. 다시 검색하세요.','err');
+  }finally{
+    if(box.dataset.searchSeq===own)go.disabled=false;
+  }
+}
+document.addEventListener('click',function(ev){
+  var go=ev.target.closest&&ev.target.closest('[data-place-go]');
+  if(go){var box=go.closest('[data-place-search]');if(box)runPlaceSearch(box);return;}
+  var item=ev.target.closest&&ev.target.closest('[data-place-index]');if(!item)return;
+  var owner=item.closest('[data-place-search]'),list=owner&&owner.placeResults,place=list&&list[Number(item.dataset.placeIndex)];
+  if(!place)return;
+  owner.querySelectorAll('[data-place-index]').forEach(function(b){b.setAttribute('aria-pressed',String(b===item));});
+  placeSearchNote(owner,'고른 곳: '+place.name+' · '+placeSearchFormat(place),'ok');placeSearchPick(owner,place);
+});
+/* 한글 입력 중 Enter는 글자 확정에 쓰이므로(isComposing) 손을 뗄 때 검색한다. 한 번만 눌러도 찾도록 keyup으로 받는다. */
+document.addEventListener('keydown',function(ev){
+  if(ev.key!=='Enter'||!ev.target.closest||!ev.target.closest('[data-place-query]'))return;
+  ev.preventDefault();var box=ev.target.closest('[data-place-search]');if(!box)return;
+  if(ev.isComposing||ev.keyCode===229){box.placeEnterPending=true;return;}
+  box.placeEnterPending=false;runPlaceSearch(box);
+});
+document.addEventListener('keyup',function(ev){
+  if(ev.key!=='Enter'||!ev.target.closest||!ev.target.closest('[data-place-query]'))return;
+  var box=ev.target.closest('[data-place-search]');if(!box||!box.placeEnterPending)return;
+  box.placeEnterPending=false;runPlaceSearch(box);
+});
+document.addEventListener('input',function(ev){
+  var input=ev.target.closest&&ev.target.closest('[data-place-query]');
+  if(input){var box=input.closest('[data-place-search]');if(box)placeSearchQueries[box.dataset.placeSearch]=input.value;return;}
+  if(ev.target.id==='onlineLat'||ev.target.id==='onlineLon'){
+    var root=ev.target.closest('#onlineAreaSetup')||document,lat=root.querySelector('#onlineLat'),lon=root.querySelector('#onlineLon');
+    onlineAreaDraft={lat:lat?lat.value:'',lon:lon?lon.value:''};
+  }
+});
+/* 새 수색 범위 만들기: 찾은 곳을 중심 위도·경도 칸에 넣는다. 화면이 다시 그려져도 칸 값을 잃지 않게 따로 둔다. */
+var onlineAreaDraft=null;
+placeSearchPickers['online-area']=function(place,box){
+  var root=box.closest('#onlineAreaSetup')||document,lat=root.querySelector('#onlineLat'),lon=root.querySelector('#onlineLon');
+  onlineAreaDraft={lat:place.lat.toFixed(6),lon:place.lon.toFixed(6)};
+  if(lat)lat.value=onlineAreaDraft.lat;if(lon)lon.value=onlineAreaDraft.lon;
+  placeSearchNote(box,(place.kind==='좌표'?'좌표를':place.name+' 위치를')+' 중심 위도·경도에 넣었습니다. 가로 범위를 확인하고 「이 좌표로 새 수색 범위 만들기」를 누르세요.','ok');
+};
 /* 온라인 지도는 키 → 배경 선택 → 수색 범위(또는 배경 적용) 순서로 연결한다. 지금 빠진 단계를 펼쳐 보여 준다. */
 var onlineSourceDraft='';
 function onlineSetupGuide(source){
@@ -4472,6 +4737,7 @@ function createOnlineArea(lat,lon,widthKm,source,type){
 }
 function onlineMapPanel(){
   var keys=getOnlineKeys(),center=geoOK()?geoAt(.5,.5):{lat:S.mission.lat,lon:S.mission.lon};
+  var areaCenter=onlineAreaDraft||center;
   function field(id,label,value,attrs){return '<label class="f"><span>'+label+'</span><input id="'+id+'" value="'+esc(value==null?'':value)+'" '+attrs+'></label>';}
   return '<div class="online-settings"><div class="f2"><label class="f"><span>배경 지도</span><select id="mapSourceSelect">'
     +['image','naver','google','kakao','offline'].map(function(s){return '<option value="'+s+'"'+((onlineSourceDraft||S.grid.source||'image')===s?' selected':'')+'>'+onlineSourceName(s)+'</option>';}).join('')
@@ -4485,9 +4751,10 @@ function onlineMapPanel(){
     +'<div class="row-tools"><button type="button" class="btn" data-online-action="keys">이 브라우저에 키 저장</button><button type="button" class="btn" data-online-action="forget">저장한 키 삭제</button></div>'
     +'<p class="note">NAVER: Web Dynamic Map과 서비스 URL을 등록하세요. Google: Maps JavaScript API·결제를 활성화하고 웹사이트/API 제한을 설정하세요. 카카오: 카카오맵 사용 설정을 켜고 JavaScript SDK 도메인에 현재 주소를 등록하세요. Client Secret은 입력하지 않습니다. 키는 이 브라우저에 저장되며 상황 JSON·복구본에 포함되지 않습니다. 인터넷과 localhost/HTTPS 주소가 필요하며 이용량에 따라 비용이 발생할 수 있습니다.</p>'
     +'<p class="note"><a href="https://guide.ncloud-docs.com/docs/maps-app" target="_blank" rel="noopener noreferrer">NAVER 설정 안내</a> · <a href="https://developers.google.com/maps/documentation/javascript/get-api-key" target="_blank" rel="noopener noreferrer">Google 설정 안내</a> · <a href="https://apis.map.kakao.com/web/guide/" target="_blank" rel="noopener noreferrer">카카오 설정 안내</a></p></details>'
-    +'<details class="settings-fold" id="onlineAreaSetup" data-fold="online-area"><summary>새 수색 범위 만들기</summary><p class="note">사진 보정 없이 시작할 때 사용합니다. 기존 사진·구역·핀은 초기화되므로, 기존 자료를 유지하려면 사진 좌표 보정 후 배경 적용을 사용하세요.</p><div class="f2">'
-    +field('onlineLat','중심 위도',center.lat,'type="number" step="any" min="-84" max="84"')
-    +field('onlineLon','중심 경도',center.lon,'type="number" step="any" min="-180" max="180"')+'</div>'
+    +'<details class="settings-fold" id="onlineAreaSetup" data-fold="online-area"><summary>새 수색 범위 만들기</summary><p class="note">사진 보정 없이 시작할 때 사용합니다. 기존 사진·구역·핀은 초기화되므로, 기존 자료를 유지하려면 사진 좌표 보정 후 배경 적용을 사용하세요.</p>'
+    +placeSearchHtml('onlinePlaceQuery','online-area','중심 위치를 주소·장소·좌표로 찾기')+'<div class="f2">'
+    +field('onlineLat','중심 위도',areaCenter.lat,'type="number" step="any" min="-84" max="84"')
+    +field('onlineLon','중심 경도',areaCenter.lon,'type="number" step="any" min="-180" max="180"')+'</div>'
     +field('onlineWidth','가로 범위(km)',2,'type="number" step="0.1" min="0.1" max="100"')
     +'<div class="row-tools"><button type="button" class="btn" data-online-action="area">이 좌표로 새 수색 범위 만들기</button></div></details></div>';
 }
@@ -4606,7 +4873,7 @@ document.addEventListener('click',function(ev){
   if(action==='area'){
     var lat=root.querySelector('#onlineLat').value.trim(),lon=root.querySelector('#onlineLon').value.trim();
     if(!lat||!lon){mapMsg('중심 위도와 경도를 입력하세요.','warn');return;}
-    createOnlineArea(lat,lon,root.querySelector('#onlineWidth').value,root.querySelector('#mapSourceSelect').value,root.querySelector('#mapTypeSelect').value);
+    if(createOnlineArea(lat,lon,root.querySelector('#onlineWidth').value,root.querySelector('#mapSourceSelect').value,root.querySelector('#mapTypeSelect').value))onlineAreaDraft=null;
   }
 });
 
@@ -6264,6 +6531,14 @@ var CONSOLE_FLOW=[
 var CONSOLE_SECTIONS=[['mission','상황 입력'],['subject','대상자 정보'],['crew','인원 관리'],
   ['drone','드론 관리'],['grid','수색 지도'],['safety','안전 확인'],
   ['quick','수색 기록'],['data','백업·설정'],['batt','배터리 재고'],['ai','탐지 사진']];
+/* 메뉴 10개를 일의 순서대로 세 묶음으로 보여 준다. 묶음 이름은 글자일 뿐 누르는 대상이 아니다.
+   탭은 한 줄(같은 부모)에 그대로 두어 방향키 이동과 가로 스크롤이 지금처럼 동작한다. */
+var CONSOLE_TAB_GROUPS=[['준비',['mission','subject','safety']],['운영',['grid','quick','drone','crew']],['관리',['batt','ai','data']]];
+function consoleTabGroups(){
+  var known={},groups=CONSOLE_TAB_GROUPS.map(function(g){g[1].forEach(function(k){known[k]=true;});return [g[0],g[1].slice()];});
+  CONSOLE_SECTIONS.forEach(function(p){if(!known[p[0]])groups[groups.length-1][1].push(p[0]);});
+  return groups;
+}
 function applyConsolePanels(root){
   CONSOLE_SECTIONS.forEach(function(p){
     var id='sec-'+p[0],section=root.querySelector('#'+id),tab=root.querySelector('#tab-'+p[0]);
@@ -6389,6 +6664,11 @@ function organizeConsole(root){
     if(Object.prototype.hasOwnProperty.call(consoleFolds,fold.dataset.fold))fold.open=consoleFolds[fold.dataset.fold];
     fold.addEventListener('toggle',function(){consoleFolds[fold.dataset.fold]=fold.open;});
   });
+  var help=root.querySelector('#verdictHelp'),verdictLine=root.querySelector('#mobileVerdictText');
+  if(help&&verdictLine){
+    var syncVerdictLine=function(){verdictLine.setAttribute('aria-expanded',String(help.open));if(!help.open&&help.contains(document.activeElement))verdictLine.focus({preventScroll:true});};
+    syncVerdictLine();help.addEventListener('toggle',syncVerdictLine);
+  }
   if(mapExpandedTarget==='consMap')mountMapDialog('consMap',true);
   renderOnboarding(root);
   applyConsolePanels(root);
@@ -6657,8 +6937,9 @@ function consoleKpiCells(){
   var attn=typeof attentionItems==='function'?attentionItems(now.getTime()):[];
   var attnHtml=attn.length?'<span class="ck-attn" title="'+esc(attn.map(function(a){return a.text;}).join(' / '))+'"><em>지금 확인</em>'+attn.slice(0,2).map(function(a){return '<span class="wa-item" data-lv="'+a.lv+'">'+esc(a.text)+'</span>';}).join('')+(attn.length>2?'<small>외 '+(attn.length-2)+'건</small>':'')+'</span>':'';
   var sunK=kpiSunset(now);
+  /* 판정은 바로 아래 고정 판정 줄 한 곳에서만 보여 준다. 같은 판정을 세 번 되풀이하지 않는다. */
   return cell('골든', kpiGolden(now)) + cell(sunK.l||'일몰', sunK)
-       + cell('판정', kpiFlight(now)) + cell('출동', kpiElapsed(now)) + attnHtml;
+       + cell('출동', kpiElapsed(now)) + attnHtml;
 }
 function verdictDestination(reason){
   if(/좌표|위도|경도|일출·일몰/.test(reason))return {sec:'mission',path:'mission.lat',label:'현장 좌표 확인'};
@@ -6677,6 +6958,7 @@ function verdictReasonsHtml(verdict){
       +'" data-path-target="'+dest.path+'">'+dest.label+'</button></li>';
   }).join('')+'</ul>';
 }
+function verdictCountText(v){return v.lv==='ok'?'판정 근거':'확인할 항목 '+v.why.length+'개';}
 function verdictHelpHtml(){
   var v=flightVerdict(new Date());
   return '<details class="settings-fold verdict-help" id="verdictHelp" data-fold="verdict-help" data-verdict-level="'+esc(v.lv)+'">'
@@ -6689,6 +6971,7 @@ function refreshVerdictHelp(){
   ['consoleVerdictReason','mobileVerdictText'].forEach(function(id){var el=$(id);if(el&&el.textContent!==reason)el.textContent=reason;});
   document.querySelectorAll('.mobile-verdict,#verdictHelp').forEach(function(el){if(el.dataset.verdictLevel!==v.lv)el.dataset.verdictLevel=v.lv;});
   var count=$('verdictCount');if(count)count.textContent=v.lv==='ok'?'판정 근거 보기':'확인할 항목 '+v.why.length+'개';
+  var line=$('mobileVerdictText'),countText=verdictCountText(v);if(line&&line.dataset.count!==countText)line.dataset.count=countText;
   var reasons=$('verdictReasons'),key=JSON.stringify(v);
   if(reasons&&reasons.dataset.key!==key&&!reasons.contains(document.activeElement)){
     reasons.innerHTML=verdictReasonsHtml(v);reasons.dataset.key=key;
@@ -6918,14 +7201,17 @@ function consoleHtml(){
     + '<div class="sync-pill'+(peerConnected()?'':' off')+'" id="syncPill">'
       + (peerConnected() ? '현황 화면 연결됨' : '현황 화면 미연결')+'</div></div>'
     + '<nav class="ct-nav" role="tablist" aria-label="입력 메뉴">'
-      + CONSOLE_SECTIONS.map(function(p){
+      + consoleTabGroups().map(function(g){
+          return '<span class="ct-group" aria-hidden="true">'+g[0]+'</span>'+g[1].map(function(key){
+          var p=CONSOLE_SECTIONS.filter(function(s){return s[0]===key;})[0];if(!p)return '';
           return '<button type="button" role="tab" id="tab-'+p[0]+'" aria-controls="sec-'+p[0]+'" aria-selected="'+(consoleActiveSection==='sec-'+p[0])+'" tabindex="'+(consoleActiveSection==='sec-'+p[0]?0:-1)+'" data-act="nav" data-sec="sec-'+p[0]+'"'+(p[0]==='ai'?' data-ai-action="section"':'')+'>'+p[1]+'</button>';
+          }).join('');
         }).join('')
     + '</nav>'
     + '</div>';
 
   var verdict=flightVerdict(new Date());
-  h+='<div class="operation-brief">'+consolePriorityHtml()+'<div class="console-alert-row"><div class="mobile-verdict" data-verdict-level="'+esc(verdict.lv)+'"><button type="button" data-act="verdictnav" data-sec="verdictHelp" id="mobileVerdictText">'
+  h+='<div class="operation-brief">'+consolePriorityHtml()+'<div class="console-alert-row"><div class="mobile-verdict" data-verdict-level="'+esc(verdict.lv)+'"><button type="button" data-act="verdictnav" data-sec="verdictHelp" id="mobileVerdictText" aria-controls="verdictHelp" aria-expanded="'+(consoleFolds['verdict-help']===true)+'" data-count="'+esc(verdictCountText(verdict))+'">'
     +esc(verdict.txt+' · '+verdict.why[0])+'</button><button class="btn compact-priority-link" type="button" data-act="nav" data-sec="consolePriority" aria-controls="consolePriority">현재 지시</button></div><div class="console-emergency"></div></div><button type="button" class="brief-attn" data-brief-attn hidden></button></div>'+verdictHelpHtml()
     +'<nav class="mobile-nav" aria-label="주요 화면 이동">'
       +'<button type="button" data-act="nav" data-sec="sec-quick">기록</button>'
@@ -7570,6 +7856,8 @@ function bindConsole(root){
       var menu=root.querySelector('#mobileMore');if(menu)menu.hidden=true;
       var menuButton=root.querySelector('#btnMoreNav');if(menuButton)menuButton.setAttribute('aria-expanded','false');
       var target=root.querySelector('#'+b.getAttribute('data-sec'));
+      /* 고정 판정 줄을 다시 누르면 펼친 이유 목록을 닫는다. */
+      if(target&&target.id==='verdictHelp'&&b.id==='mobileVerdictText'&&target.open){target.open=false;consoleFolds['verdict-help']=false;b.setAttribute('aria-expanded','false');return;}
       if(target){
         if(target.id==='sec-batt')batteryReturnId=b.getAttribute('data-battery-drone')||'';
         if(mapDialog&&mapDialog.open&&mapDialog.contains(b)&&!mapDialog.contains(target))closeMapWorkspace();
@@ -9425,9 +9713,10 @@ function openCoordinatePicker(){
   var dialog=fieldDialog('지도에서 현장 기준 좌표 선택','<p>현장 기준점에 사용할 위치를 선택합니다. 수색 지도·격자·기체·후보 위치는 바꾸지 않습니다. 숫자를 반영한 뒤 실제 현장과 대조해 좌표 확인을 완료하세요.</p>'
     +'<div class="field-row"><label>지도 종류<select id="coordinateProvider"><option value="google">구글지도</option><option value="naver">네이버지도</option><option value="kakao">카카오지도</option><option value="offline">현재 저장 지역 지도</option></select></label><button type="button" class="btn" id="coordinateConnect">선택 지도 연결</button></div>'
     +'<p>온라인 지도는 기존에 설정한 지도 키를 사용하며 사용량이 발생할 수 있습니다. 새 계정·결제 설정을 만들지 않습니다. 키가 없으면 아래에 위도와 경도를 함께 붙여넣으세요.</p>'
+    +placeSearchHtml('coordinatePlaceQuery','coordinate')
     +'<div class="coordinate-map"><div id="coordinateCanvas"></div><div class="coordinate-capture" tabindex="0" role="button" aria-label="지도에서 위치 선택. 방향키로 이동하고 Enter로 화면 중심을 선택합니다."></div><span class="coordinate-marker" hidden>선택 위치</span></div>'
     +'<div class="field-row"><button type="button" class="btn" data-coordinate-zoom="1">지도 확대</button><button type="button" class="btn" data-coordinate-zoom="-1">지도 축소</button></div>'
-    +'<label>위도, 경도<input id="coordinatePair" placeholder="예: 35.8899, 127.2211" autocomplete="off"></label>'
+    +'<label>위도, 경도<input id="coordinatePair" placeholder="예: 35.8899, 127.2211 또는 35°53′23″N 127°13′16″E" autocomplete="off"></label>'
     +'<div class="field-row"><button type="button" class="btn primary" id="coordinateApply" disabled>이 좌표를 입력에 반영</button><button type="button" class="btn" data-field-close>취소</button></div>');
   var provider=dialog.querySelector('#coordinateProvider'),canvas=dialog.querySelector('#coordinateCanvas'),capture=dialog.querySelector('.coordinate-capture'),pair=dialog.querySelector('#coordinatePair'),apply=dialog.querySelector('#coordinateApply'),marker=dialog.querySelector('.coordinate-marker');
   var adapter=null,picked=null,request=0,drag=null;
@@ -9435,9 +9724,19 @@ function openCoordinatePicker(){
   function redraw(){marker.hidden=true;if(!adapter||!picked)return;var p=adapter.project(picked);if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){marker.hidden=false;marker.style.left=p.x+'px';marker.style.top=p.y+'px';}}
   function choose(point,format){
     if(!point||!Number.isFinite(point.lat)||!Number.isFinite(point.lon)||Math.abs(point.lat)>90||Math.abs(point.lon)>180){picked=null;apply.disabled=true;marker.hidden=true;fieldStatus(dialog,'위도 -90~90, 경도 -180~180 범위의 숫자 두 개를 입력하세요.');return;}
-    picked={lat:point.lat,lon:point.lon};if(format!==false)pair.value=point.lat.toFixed(6)+', '+point.lon.toFixed(6);apply.disabled=false;fieldStatus(dialog,'선택 좌표: '+pair.value+' · 아직 저장하지 않았습니다.');redraw();
+    picked={lat:point.lat,lon:point.lon};if(format!==false)pair.value=point.lat.toFixed(6)+', '+point.lon.toFixed(6);apply.disabled=false;fieldStatus(dialog,'선택 좌표: '+(format===false&&!point.converted?pair.value:point.lat.toFixed(6)+', '+point.lon.toFixed(6))+(point.swapped?' · 경도·위도 순서로 보여 바꿔 읽었습니다':'')+' · 아직 저장하지 않았습니다.');redraw();
   }
-  pair.oninput=function(){var parts=pair.value.trim().split(/[\s,]+/);if(parts.length===2&&parts.every(function(p){return /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(p);}))choose({lat:Number(parts[0]),lon:Number(parts[1])},false);else{picked=null;apply.disabled=true;marker.hidden=true;fieldStatus(dialog,'위도와 경도를 쉼표 또는 공백으로 구분해 입력하세요.');}};
+  pair.oninput=function(){
+    // 소수·도분초·북위/동경 표기는 parseCoordinateText가 읽는다. 그 밖의 숫자 두 개는 예전처럼 그대로 받아 범위만 검사한다.
+    var point=parseCoordinateText(pair.value),parts=pair.value.trim().split(/[\s,]+/);
+    if(point){point.converted=!/^\s*[-+]?[\d.]+\s*[,\s]\s*[-+]?[\d.]+\s*$/.test(pair.value)||point.swapped;choose(point,false);}
+    else if(parts.length===2&&parts.every(function(p){return /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(p);}))choose({lat:Number(parts[0]),lon:Number(parts[1])},false);
+    else{picked=null;apply.disabled=true;marker.hidden=true;fieldStatus(dialog,'위도와 경도를 쉼표 또는 공백으로 구분해 입력하세요. 35°53′23″N 127°13′16″E 같은 도·분·초도 됩니다.');}
+  };
+  dialog.querySelector('[data-place-search]').placePick=function(place){
+    choose({lat:place.lat,lon:place.lon});
+    if(adapter){try{adapter.setCenter({lat:place.lat,lon:place.lon});if(typeof adapter.getZoom==='function'&&typeof adapter.setZoom==='function'&&adapter.getZoom()<14)adapter.setZoom(15);}catch(_){}redraw();}
+  };
   dialog.fieldDispose=function(){request++;if(adapter)adapter.destroy();};
   dialog.querySelector('#coordinateConnect').onclick=async function(){
     var own=++request;if(adapter){adapter.destroy();adapter=null;}canvas.replaceChildren();marker.hidden=true;
@@ -9564,6 +9863,7 @@ function openMapPosition(){
     +'<div class="field-row"><button type="button" class="btn" id="mapPositionConnect"'+(fileMode?' disabled':'')+'>'+(!keys.naver?'키 저장하고 지도 불러오기':'네이버지도 불러오기')+'</button><label>지도 종류<select id="mapPositionType"><option value="roadmap">일반지도</option><option value="satellite"'+(S.grid.mapType==='satellite'?' selected':'')+'>위성지도</option></select></label></div>'
     +'<div class="map-connection-feedback" data-field-feedback role="status" aria-live="polite" aria-atomic="true" hidden></div>'
     +'<p><b>② 위치 맞추기</b> · 지도를 끌거나 방향키로 이동합니다. 확대·축소 버튼 또는 + / − 키를 사용하세요.</p>'
+    +placeSearchHtml('mapPositionPlaceQuery','position','주소·장소·좌표로 이동')
     +'<div class="map-position-preview"><div id="mapPositionCanvas"></div><div class="map-position-capture" tabindex="0" role="group" aria-label="네이버지도 미리보기. 방향키로 이동, 더하기와 빼기 키로 확대와 축소."></div><span class="map-position-cross" aria-hidden="true">＋</span><span class="map-position-empty">지도를 불러오면 여기에 표시됩니다.</span></div>'
     +'<div class="field-row"><button type="button" class="btn" data-position-preview="in" disabled>확대</button><button type="button" class="btn" data-position-preview="out" disabled>축소</button><button type="button" class="btn" data-position-preview="range"'+(!geoOK()?' hidden':'')+' disabled>기존 수색 범위 보기</button></div>'
     +'<details><summary>좌표를 알고 있다면 직접 이동</summary><div class="f2"><label>위도<input id="mapPositionLat" type="number" step="any" min="-85" max="85"></label><label>경도<input id="mapPositionLon" type="number" step="any" min="-180" max="180"></label></div><button type="button" class="btn" id="mapPositionJump" disabled>이 좌표로 이동</button></details>'
@@ -9572,7 +9872,7 @@ function openMapPosition(){
     +(fileMode?'<div class="field-row"><button type="button" class="btn" data-field-close>취소</button></div>':''));
   dialog.dataset.mapPosition='';dialog.dataset.theme=viewPreferences.consoleTheme;
   var canvas=dialog.querySelector('#mapPositionCanvas'),capture=dialog.querySelector('.map-position-capture'),apply=dialog.querySelector('#mapPositionApply'),connect=dialog.querySelector('#mapPositionConnect'),type=dialog.querySelector('#mapPositionType');
-  var adapter=null,request=0,drag=null,connectedType='roadmap',operationFailed=false;
+  var adapter=null,request=0,drag=null,connectedType='roadmap',operationFailed=false,pendingPlace=null;
   function current(){return dialog.open&&Number(dialog.dataset.seq)===stateLifecycleSeq&&dialog.dataset.epoch===SESSION_EPOCH&&scope===mapPositionScope()&&ownsEditorLock();}
   function update(){
     if(!adapter||!dialog.open)return;var center=adapter.getCenter(),zoom=adapter.getZoom();
@@ -9624,7 +9924,9 @@ function openMapPosition(){
       var created=await onlineSDK.create('naver',canvas,{geo:bounds,center:center,zoom:lock?lock.zoom:geoOK()||coordinateStatus().ok?14:7,type:connectedType},update,function(message){if(dialog.open&&own===request){operationFailed=true;setReady(false);fieldStatus(dialog,'연결하지 못했습니다. '+message+' 연결 설정을 확인한 뒤 지도 불러오기를 다시 누르세요.','err');}});
       if(!current()||own!==request){created.destroy();return;}adapter=created;
       if(geoOK()&&!lock)await Promise.resolve(adapter.fitBounds(S.grid.geo));
-      if(!current()||own!==request)return;setReady(true);dialog.querySelector('.map-position-key').open=false;connect.textContent='네이버지도 불러오기';update();
+      if(!current()||own!==request)return;
+      if(pendingPlace){moveToPlace(pendingPlace);pendingPlace=null;}
+      setReady(true);dialog.querySelector('.map-position-key').open=false;connect.textContent='네이버지도 불러오기';update();
     }catch(error){if(dialog.open&&own===request){operationFailed=true;setReady(false);fieldStatus(dialog,'연결하지 못했습니다. '+error.message+' 연결 설정을 확인한 뒤 지도 불러오기를 다시 누르세요.','err');}}
   };
   type.onchange=function(){if(adapter){apply.disabled=true;fieldStatus(dialog,'지도 종류를 바꿨습니다. 네이버지도 불러오기를 다시 눌러 확인하세요.');}};
@@ -9636,6 +9938,18 @@ function openMapPosition(){
     if(!adapter||operationFailed)return;var action=button.dataset.positionPreview;
     if(action==='range'){try{await Promise.resolve(adapter.fitBounds(S.grid.geo));}catch(error){fieldStatus(dialog,error.message);}}else adapter.setZoom(clamp(adapter.getZoom()+(action==='in'?1:-1),1,21));update();
   };});
+  /* 주소·장소·좌표 찾기: 찾은 곳으로 미리보기 지도를 옮긴다. 지도가 아직 없으면 불러온 뒤 옮긴다. */
+  function moveToPlace(place){
+    adapter.setCenter({lat:place.lat,lon:place.lon});
+    if(adapter.getZoom()<13)adapter.setZoom(15);
+  }
+  dialog.querySelector('[data-place-search]').placePick=function(place,box){
+    dialog.querySelector('#mapPositionLat').value=place.lat.toFixed(6);dialog.querySelector('#mapPositionLon').value=place.lon.toFixed(6);
+    if(Math.abs(place.lat)>85){placeSearchNote(box,'네이버지도는 위도 -85~85 범위만 보여 줍니다.','warn');return;}
+    if(adapter&&!operationFailed){moveToPlace(place);update();return;}
+    pendingPlace=place;
+    placeSearchNote(box,(place.kind==='좌표'?'입력한 좌표':place.name)+' · 네이버지도를 불러오면 이 위치로 옮깁니다.','ok');
+  };
   dialog.querySelector('#mapPositionJump').onclick=function(){
     var lat=dialog.querySelector('#mapPositionLat').value.trim(),lon=dialog.querySelector('#mapPositionLon').value.trim();
     if(!lat||!lon||!Number.isFinite(Number(lat))||!Number.isFinite(Number(lon))||Math.abs(Number(lat))>85||Math.abs(Number(lon))>180){fieldStatus(dialog,'위도 -85~85, 경도 -180~180 범위의 숫자 두 개를 입력하세요.');return;}
