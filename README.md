@@ -15,6 +15,8 @@
 </p>
 
 <p align="center">
+  <a href="https://muyeongkim.github.io/stayup-dash/stayup-dash.html"><strong>웹에서 바로 열기</strong></a>
+  ·
   <a href="https://github.com/MuyeongKim/stayup-dash/archive/refs/heads/main.zip"><strong>Download ZIP</strong></a>
   ·
   <a href="#빠른-시작">빠른 시작</a>
@@ -103,6 +105,8 @@ flowchart LR
 3. 빈 첫 화면에서 `새 수색 준비`를 누르거나, 사용법을 익히려면 `예제로 연습하기`를 고릅니다. 기존 상황이 있으면 바로 이어서 사용할 수 있습니다.
 4. `현황 화면 열기`를 누르고 새 창을 대형 화면으로 옮깁니다.
 5. 현황 창의 `경보음 켜기 (지금 꺼짐)`을 눌러 시험음과 출력 장치를 확인합니다.
+
+**설치 없이 웹에서 바로 열 수도 있습니다:** <https://muyeongkim.github.io/stayup-dash/stayup-dash.html> (깃허브 페이지, HTTPS). 입력한 상황은 서버로 올라가지 않고 그 PC의 브라우저에만 저장됩니다. 처음 열 때는 인터넷이 필요하고, `인터넷 없이 실행 준비`까지 마치면 같은 PC·브라우저에서 인터넷 없이 다시 열 수 있습니다. 네이버·구글 키에는 이 주소(`https://muyeongkim.github.io`)를 허용 주소로 등록합니다. 파일로 열던 기록은 저장 공간이 달라 보이지 않으므로 JSON을 내보내 웹 주소에서 불러옵니다.
 
 사진 지도는 파일을 직접 열어 사용할 수 있습니다. 지역 지도 저장과 온라인 지도는 **압축을 푼 폴더 전체**를 [로컬 웹 실행](#개발자-메모)하거나 HTTPS로 배포해 사용합니다. 지역 지도에는 네이버·구글 인증키가 필요하지 않습니다. [미리 저장 절차](#필요한-지역-지도를-미리-저장하기)를 따르고, 네이버·구글은 [온라인 지도 연결](#네이버구글-온라인-지도-연결)을 설정하세요. `file://`에서 웹 주소로 옮기기 전에는 JSON을 내보내 새 주소에서 불러와야 기존 기록을 이어갈 수 있습니다.
 
@@ -947,6 +951,8 @@ node scripts/version.mjs check
 ```text
 stayup-dash/
 ├── .github/workflows/auto-version.yml
+├── .nojekyll
+├── index.html
 ├── scripts/
 │   ├── auto-version.sh
 │   ├── build-offline-shell.mjs
