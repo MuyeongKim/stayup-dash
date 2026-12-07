@@ -4015,6 +4015,8 @@ var onlineSDK = (function () {
       // 숨어 있으면 0.5초마다 보이는지만 보고, 보이게 된 순간부터 제한 시간을 처음부터 다시 센다.
       // 바깥 칸은 보이는데 지도 칸만 0이면(지도 SDK가 칸 모양을 바꿔 높이가 사라진 경우) 숨은 것이 아니므로 그대로 센다.
       function areaHidden() {
+        // 창이 다른 창에 가려지거나 최소화되면(현황 화면 창 등) 브라우저가 화면 그리기를 멈춘다. 그동안은 시간을 세지 않는다.
+        if (document.hidden) return true;
         var outer = element.parentElement;
         if (!element.getClientRects().length) return true;
         return outer ? !outer.clientWidth || !outer.clientHeight : !element.clientWidth || !element.clientHeight;
@@ -4033,6 +4035,9 @@ var onlineSDK = (function () {
         return handle;
       }
       var timer = visibleTimeout(function () {
+        // 화면 그리기(requestAnimationFrame)가 멈춰 준비 확인이 밀렸을 수 있다. 실패로 보기 전에 지금 한 번 더 확인한다.
+        drawNow();
+        if (ready || disposed) return;
         fail(asError(name(provider) + '의 좌표 준비 시간이 초과되었습니다. 지도 영역을 펼치고 인터넷 연결과 키 설정을 확인한 뒤 다시 연결해 주세요.'));
       }, PROJECTION_TIMEOUT);
       var center = validPoint(options.center) ? options.center : {
@@ -4129,27 +4134,27 @@ var onlineSDK = (function () {
         if (!settled) { settled = true; reject(error); }
         if (typeof onError === 'function') onError(error.message);
       }
+      function drawNow() {
+        if (disposed || !map || !projection || !element.clientWidth || !element.clientHeight) return;
+        var pixel;
+        try { pixel = project(position(map.getCenter())); } catch (_) { return; }
+        if (!finitePixel(pixel)) return;
+        if (pendingFit && fitAlreadyMatches(pendingFit.geo)) finishFit(pendingFit);
+        if (!initialFitted) return;
+        if (!ready) {
+          ready = true;
+          settled = true;
+          clearTimeout(timer.id);
+          resolve(adapter);
+          // The caller can store its resolved adapter before the first redraw.
+          queueDraw();
+          return;
+        }
+        if (typeof onDraw === 'function') onDraw();
+      }
       function queueDraw() {
         if (disposed || frame) return;
-        frame = requestAnimationFrame(function () {
-          frame = 0;
-          if (disposed || !map || !projection || !element.clientWidth || !element.clientHeight) return;
-          var pixel;
-          try { pixel = project(position(map.getCenter())); } catch (_) { return; }
-          if (!finitePixel(pixel)) return;
-          if (pendingFit && fitAlreadyMatches(pendingFit.geo)) finishFit(pendingFit);
-          if (!initialFitted) return;
-          if (!ready) {
-            ready = true;
-            settled = true;
-            clearTimeout(timer.id);
-            resolve(adapter);
-            // The caller can store its resolved adapter before the first redraw.
-            queueDraw();
-            return;
-          }
-          if (typeof onDraw === 'function') onDraw();
-        });
+        frame = requestAnimationFrame(function () { frame = 0; drawNow(); });
       }
       function camera() {
         return { center: position(map.getCenter()), zoom: mapZoom() };
@@ -4366,9 +4371,20 @@ function isOnlineMap(){return ['naver','google','kakao','offline'].indexOf(S.gri
 /* 키로 불러오는 인터넷 지도(저장한 지역 지도는 제외) */
 function isOnlineProvider(source){return source==='naver'||source==='google'||source==='kakao';}
 function onlineSourceName(source){return {image:'지도·현장 사진',naver:'네이버지도',google:'구글지도',kakao:'카카오지도',offline:'저장한 지역 지도'}[source]||'지도·현장 사진';}
-function getOnlineKeys(){
+/* 기본 지도 키(브라우저용 공개 키: 네이버 Client ID, 카카오 JavaScript 키). 네이버·카카오에 등록한 공개 사이트 주소에서만
+   인증되므로 그 주소에서만 쓴다. 이 브라우저에 따로 저장한 키가 있으면 그 키를 먼저 쓴다.
+   네이버 Client Secret, 카카오 REST·Admin 키 같은 비밀 키는 절대 여기에 넣지 않는다. */
+var BUILTIN_MAP_KEYS=location.origin==='https://muyeongkim.github.io'
+  ?{naver:'vgoq1vwyc6',google:'',kakao:'5926db4c88bd9f8f97a6018e769d0b41'}
+  :{naver:'',google:'',kakao:''};
+function getStoredOnlineKeys(){
   try{var value=JSON.parse(localStorage.getItem(ONLINE_KEYS_KEY)||'{}');return {naver:typeof value.naver==='string'?value.naver:'',google:typeof value.google==='string'?value.google:'',kakao:typeof value.kakao==='string'?value.kakao:''};}
   catch(ignore){return {naver:'',google:'',kakao:''};}
+}
+function onlineKeyHint(source){return getStoredOnlineKeys()[source]?'저장됨 · 변경할 때만 입력':'기본 키 사용 중 · 바꿀 때만 입력';}
+function getOnlineKeys(){
+  var stored=getStoredOnlineKeys();
+  return {naver:stored.naver||BUILTIN_MAP_KEYS.naver,google:stored.google||BUILTIN_MAP_KEYS.google,kakao:stored.kakao||BUILTIN_MAP_KEYS.kakao};
 }
 function saveOnlineKeys(keys){
   if(!ensureEditor())return false;
@@ -4462,9 +4478,9 @@ function onlineMapPanel(){
     +'<div class="row-tools"><button type="button" class="btn primary" data-online-action="source">배경 적용</button></div>'
     +'<p class="note">좌표가 있는 사진은 같은 구역·핀을 유지하며 전환합니다. 지도 이동은 수색 범위를 바꾸지 않습니다.</p>'+offlineMapPanel()
     +'<details class="settings-fold" data-fold="online-keys"><summary>온라인 지도 연결 설정</summary>'
-    +field('naverMapKey','NAVER Client ID (ncpKeyId)','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.naver?'저장됨 · 변경할 때만 입력':'웹 지도용 Client ID 입력')+'"')
-    +field('googleMapKey','Google Maps API 키','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.google?'저장됨 · 변경할 때만 입력':'Maps JavaScript API 키 입력')+'"')
-    +field('kakaoMapKey','카카오 JavaScript 키','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.kakao?'저장됨 · 변경할 때만 입력':'JavaScript 키 입력(REST API 키 아님)')+'"')
+    +field('naverMapKey','NAVER Client ID (ncpKeyId)','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.naver?onlineKeyHint('naver'):'웹 지도용 Client ID 입력')+'"')
+    +field('googleMapKey','Google Maps API 키','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.google?onlineKeyHint('google'):'Maps JavaScript API 키 입력')+'"')
+    +field('kakaoMapKey','카카오 JavaScript 키','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.kakao?onlineKeyHint('kakao'):'JavaScript 키 입력(REST API 키 아님)')+'"')
     +'<div class="row-tools"><button type="button" class="btn" data-online-action="keys">이 브라우저에 키 저장</button><button type="button" class="btn" data-online-action="forget">저장한 키 삭제</button></div>'
     +'<p class="note">NAVER: Web Dynamic Map과 서비스 URL을 등록하세요. Google: Maps JavaScript API·결제를 활성화하고 웹사이트/API 제한을 설정하세요. 카카오: 카카오맵 사용 설정을 켜고 JavaScript SDK 도메인에 현재 주소를 등록하세요. Client Secret은 입력하지 않습니다. 키는 이 브라우저에 저장되며 상황 JSON·복구본에 포함되지 않습니다. 인터넷과 localhost/HTTPS 주소가 필요하며 이용량에 따라 비용이 발생할 수 있습니다.</p>'
     +'<p class="note"><a href="https://guide.ncloud-docs.com/docs/maps-app" target="_blank" rel="noopener noreferrer">NAVER 설정 안내</a> · <a href="https://developers.google.com/maps/documentation/javascript/get-api-key" target="_blank" rel="noopener noreferrer">Google 설정 안내</a> · <a href="https://apis.map.kakao.com/web/guide/" target="_blank" rel="noopener noreferrer">카카오 설정 안내</a></p></details>'
@@ -4578,7 +4594,7 @@ document.addEventListener('click',function(ev){
   if(!ensureEditor())return;
   if(action==='source')applyMapSource(root.querySelector('#mapSourceSelect').value,root.querySelector('#mapTypeSelect').value);
   if(action==='keys'){
-    var keys=getOnlineKeys();['naver','google','kakao'].forEach(function(k){var el=root.querySelector('#'+k+'MapKey');if(el.value.trim())keys[k]=el.value.trim();});
+    var keys=getStoredOnlineKeys();['naver','google','kakao'].forEach(function(k){var el=root.querySelector('#'+k+'MapKey');if(el.value.trim())keys[k]=el.value.trim();});
     if(saveOnlineKeys(keys)){Object.keys(onlineHosts).forEach(destroyOnlineHost);renderAll();mapMsg('지도 키를 이 브라우저에 저장했습니다. 키를 교체했다면 화면을 새로고침한 뒤 배경을 적용하세요.','ok');
       var draft=onlineSourceDraft;if(isOnlineProvider(draft)&&getOnlineKeys()[draft]){var guide=onlineSetupGuide(draft);revealOnlineSetup(draft,guide);mapMsg('키를 저장했습니다. '+guide.text.replace(/^[^ ]+ 키는 저장돼 있습니다\. /,''),'ok');}}
   }
@@ -9414,7 +9430,7 @@ function openCoordinatePicker(){
     +'<div class="field-row"><button type="button" class="btn primary" id="coordinateApply" disabled>이 좌표를 입력에 반영</button><button type="button" class="btn" data-field-close>취소</button></div>');
   var provider=dialog.querySelector('#coordinateProvider'),canvas=dialog.querySelector('#coordinateCanvas'),capture=dialog.querySelector('.coordinate-capture'),pair=dialog.querySelector('#coordinatePair'),apply=dialog.querySelector('#coordinateApply'),marker=dialog.querySelector('.coordinate-marker');
   var adapter=null,picked=null,request=0,drag=null;
-  var keys=getOnlineKeys();provider.value=keys.google?'google':keys.naver?'naver':keys.kakao?'kakao':selectedOfflinePack()?'offline':'google';
+  var keys=getOnlineKeys();provider.value=keys.google?'google':keys.kakao?'kakao':keys.naver?'naver':selectedOfflinePack()?'offline':'google';
   function redraw(){marker.hidden=true;if(!adapter||!picked)return;var p=adapter.project(picked);if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){marker.hidden=false;marker.style.left=p.x+'px';marker.style.top=p.y+'px';}}
   function choose(point,format){
     if(!point||!Number.isFinite(point.lat)||!Number.isFinite(point.lon)||Math.abs(point.lat)>90||Math.abs(point.lon)>180){picked=null;apply.disabled=true;marker.hidden=true;fieldStatus(dialog,'위도 -90~90, 경도 -180~180 범위의 숫자 두 개를 입력하세요.');return;}
@@ -9597,7 +9613,7 @@ function openMapPosition(){
     var own=++request;drag=null;operationFailed=false;if(adapter){adapter.destroy();adapter=null;}canvas.replaceChildren();setReady(false);
     try{
       var entered=dialog.querySelector('#mapPositionKey').value.trim();
-      if(entered){var saved=getOnlineKeys();saved.naver=entered;if(!saveOnlineKeys(saved))throw Error('키 형식을 확인하거나 저장공간을 확인하세요.');dialog.querySelector('#mapPositionKey').value='';}
+      if(entered){var saved=getStoredOnlineKeys();saved.naver=entered;if(!saveOnlineKeys(saved))throw Error('키 형식을 확인하거나 저장공간을 확인하세요.');dialog.querySelector('#mapPositionKey').value='';}
       if(/^https?:$/.test(location.protocol)&&!getOnlineKeys().naver)throw Error('이 창의 브라우저용 NAVER Client ID 입력란에 키를 입력한 뒤 키 저장하고 지도 불러오기를 누르세요.');
       var error=onlineEnvironmentError('naver');if(error)throw Error(error);
       var lock=mapPositionLock(),center=lock?{lat:lock.lat,lon:lock.lon}:geoOK()?geoAt(.5,.5):coordinateStatus().ok?{lat:S.mission.lat,lon:S.mission.lon}:{lat:36.5,lon:127.8};

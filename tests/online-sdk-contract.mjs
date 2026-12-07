@@ -203,6 +203,22 @@ await run('map area that collapses to zero height inside a visible box reports a
  const p=await context({fastTimeout:true});const r=await p.evaluate(async()=>{const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const el=document.getElementById('map');el.style.height='0px';const errors=[];let msg='';try{await onlineSDK.create('kakao',el,{geo},()=>{},m=>errors.push(m));}catch(e){msg=e.message;}return {msg,errors};});
  assert.match(r.msg,/시간이 초과/);assert.equal(r.errors.length,1);await p.close();
 });
+/* 다른 창에 가려진 창(현황 화면 창 등): 브라우저가 document.hidden=true로 두고 화면 그리기(rAF)를 멈춘다. */
+const pauseDrawing=`window.__rafQueue=[];window.__hidden=true;Object.defineProperty(document,'hidden',{configurable:true,get:()=>window.__hidden});
+ window.__realRaf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>{if(window.__hidden||window.__rafStopped){window.__rafQueue.push(fn);return window.__rafQueue.length;}return window.__realRaf(fn);};
+ window.__show=()=>{window.__hidden=false;window.__rafStopped=false;const q=window.__rafQueue.splice(0);q.forEach(fn=>window.__realRaf(fn));};`;
+for(const provider of ['kakao','naver']){
+ await run(provider+' map in a covered window waits without error and connects when the window shows',async()=>{
+  const p=await context({fastTimeout:true});await p.addScriptTag({content:pauseDrawing});
+  const r=await p.evaluate(async provider=>{const l=onlineSDK.load(provider,'test-key');finishLoad(provider);await l;const errors=[];let failed='',resolved=false;const promise=onlineSDK.create(provider,document.getElementById('map'),{geo},()=>{},m=>errors.push(m)).then(a=>{resolved=true;return a;},e=>{failed=e.message;});await new Promise(r=>setTimeout(r,700));const covered={resolved,failed,errors:errors.slice()};__show();const a=await promise;return {covered,errors,ok:!!(a&&a.project({lat:36,lon:127}))};},provider);
+  assert.deepEqual(r.covered,{resolved:false,failed:'',errors:[]});assert.deepEqual(r.errors,[]);assert.equal(r.ok,true);await p.close();
+ });
+}
+await run('map that is ready but whose redraw never ran is accepted at the time limit instead of failing',async()=>{
+ const p=await context({fastTimeout:true});await p.addScriptTag({content:pauseDrawing});
+ const r=await p.evaluate(async()=>{window.__hidden=false;window.__rafStopped=true;const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const errors=[];let failed='';const a=await onlineSDK.create('kakao',document.getElementById('map'),{geo},()=>{},m=>errors.push(m)).catch(e=>{failed=e.message;return null;});return {failed,errors,ok:!!(a&&a.project({lat:36,lon:127}))};});
+ assert.equal(r.failed,'');assert.deepEqual(r.errors,[]);assert.equal(r.ok,true);await p.close();
+});
 console.log(JSON.stringify({passed,scope:'Browser contract tests with fake provider SDKs; no real API keys or remote requests.'},null,2));
 } finally {
   await browser.close();
