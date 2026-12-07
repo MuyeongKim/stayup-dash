@@ -57,10 +57,12 @@ try{
    window.fieldSDKOriginal={load:onlineSDK.load,create:onlineSDK.create};window.fieldSDKCalls=[];window.fieldSDKDestroyed=0;
    localStorage.setItem(ONLINE_KEYS_KEY,JSON.stringify({google:'synthetic-test-key',naver:''}));
    onlineSDK.load=async function(provider){fieldSDKCalls.push(provider);};
-   onlineSDK.create=async function(_provider,element){element.textContent='좌표 변환 시험용 모의 지도';return {project:()=>({x:100,y:100}),unproject:()=>({lat:35.955,lon:127.255}),getZoom:()=>10,setZoom:()=>{},panBy:()=>{},destroy:()=>{fieldSDKDestroyed++;}};};
+   /* 실제 네이버·구글 지도처럼 칸에 position:relative를 직접 넣는다. 그래도 칸 높이가 남아야 한다. */
+   onlineSDK.create=async function(_provider,element){element.style.position='relative';element.style.overflow='hidden';element.textContent='';window.fieldSDKArea=[element.clientWidth,element.clientHeight];return {project:()=>({x:100,y:100}),unproject:()=>({lat:35.955,lon:127.255}),getZoom:()=>10,setZoom:()=>{},panBy:()=>{},destroy:()=>{fieldSDKDestroyed++;}};};
  });
  await page.locator('[data-field-action="coordinate"]').click();await page.locator('#coordinateConnect').click();await page.waitForFunction(()=>fieldSDKCalls.length===1);
  await page.locator('.coordinate-capture').click({position:{x:120,y:120}});
+ check('지도 SDK가 칸을 position:relative로 바꿔도 좌표 선택 지도 칸 높이 유지',await page.evaluate(()=>fieldSDKArea[0]>200&&fieldSDKArea[1]>200));
  check('구글 지도 연결 경로의 실제 클릭이 선택 좌표에 반영',await page.locator('#coordinatePair').inputValue()==='35.955000, 127.255000');
  await page.locator('#coordinateApply').click();
  await page.waitForFunction(()=>fieldSDKDestroyed===1);

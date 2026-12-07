@@ -199,6 +199,10 @@ for(const provider of ['kakao','google']){
   assert.deepEqual(r.hiddenState,{resolved:false,failed:'',errors:[]});assert.deepEqual(r.errors,[]);assert.ok(Number.isFinite(r.zoom));assert.ok(r.point&&Number.isFinite(r.point.x));await p.close();
  });
 }
+await run('map area that collapses to zero height inside a visible box reports an error instead of waiting forever',async()=>{
+ const p=await context({fastTimeout:true});const r=await p.evaluate(async()=>{const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const el=document.getElementById('map');el.style.height='0px';const errors=[];let msg='';try{await onlineSDK.create('kakao',el,{geo},()=>{},m=>errors.push(m));}catch(e){msg=e.message;}return {msg,errors};});
+ assert.match(r.msg,/시간이 초과/);assert.equal(r.errors.length,1);await p.close();
+});
 console.log(JSON.stringify({passed,scope:'Browser contract tests with fake provider SDKs; no real API keys or remote requests.'},null,2));
 } finally {
   await browser.close();
