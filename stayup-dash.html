@@ -1604,6 +1604,8 @@ html{scrollbar-color:var(--control-border) transparent}
 [data-stage-extra]{padding-top:5px;border-top:1px solid var(--border2)}
 [data-stage-extra]>summary{padding:8px 0;min-height:44px;cursor:pointer;font-weight:650}
 [data-map-stage-online] .map-position-tools{margin:8px 0}
+[data-map-stage-online] .map-stage-google{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 8px}
+[data-map-stage-online] .map-stage-google .btn{min-height:44px}
 .map-needs-source>.field-toolbar,.map-needs-source>.map-tools,.map-needs-source>.equipment-tools{display:none}
 .map-needs-source>.cons-map{height:180px;min-height:150px;aspect-ratio:auto}
 .map-needs-source>.cons-map .gridlayer{opacity:.28;pointer-events:none}
@@ -4261,15 +4263,44 @@ function onlineEnvironmentError(source){
   if(navigator.onLine===false)return '인터넷 연결이 끊겼습니다. 연결 후 다시 시도하거나 지도·현장 사진을 선택하세요.';
   return '';
 }
+/* 온라인 지도는 키 → 배경 선택 → 수색 범위(또는 배경 적용) 순서로 연결한다. 지금 빠진 단계를 펼쳐 보여 준다. */
+var onlineSourceDraft='';
+function onlineSetupGuide(source){
+  var name=onlineSourceName(source),key=!!getOnlineKeys()[source];
+  if(!key)return {fold:'online-keys',focus:source==='naver'?'#naverMapKey':'#googleMapKey',text:name+' 연결 순서: ① 아래 온라인 지도 연결 설정에 키를 넣고 이 브라우저에 키 저장 → ② 배경 지도에서 '+name+' 선택 → ③ 수색 범위가 없으면 새 수색 범위 만들기, 있으면 배경 적용. 지금은 ①부터 하세요.'};
+  if(!geoOK())return {fold:'online-area',focus:'#onlineLat',text:name+' 키는 저장돼 있습니다. 수색 범위가 아직 없으니 아래 새 수색 범위 만들기에 중심 위도·경도를 넣고 만드세요. 배경 지도가 '+name+'이면 만들면서 바로 적용됩니다.'};
+  return {fold:'',focus:'[data-online-action="source"]',text:name+' 키와 수색 범위가 준비돼 있습니다. 배경 지도에서 '+name+'를 고르고 배경 적용을 누르세요.'};
+}
+function revealOnlineSetup(source,guide){
+  var root=$('consoleRoot')&&!$('consoleRoot').hidden?$('consoleRoot'):$('drawerIn');if(!root)return;
+  var select=root.querySelector('#mapSourceSelect');if(!select)return;
+  if(mapDialog&&mapDialog.open&&!mapDialog.contains(select))closeMapWorkspace();
+  onlineSourceDraft=source;select.value=source;
+  var fold=guide.fold?root.querySelector('[data-fold="'+guide.fold+'"]'):null;
+  if(fold){fold.open=true;consoleFolds[guide.fold]=true;}
+  scrollToSection(root,fold||select);
+  var focus=root.querySelector(guide.focus);if(focus)focus.focus({preventScroll:true});
+  // 접힌 설정을 펼친 뒤 화면이 다시 그려질 수 있어, 잠시 뒤 입력칸을 다시 찾아 화면 가운데로 보여 준다.
+  setTimeout(function(){
+    var r=$('consoleRoot')&&!$('consoleRoot').hidden?$('consoleRoot'):$('drawerIn'),el=r&&r.querySelector(guide.focus);if(!el)return;
+    var f=guide.fold?r.querySelector('[data-fold="'+guide.fold+'"]'):null;if(f&&!f.open){f.open=true;consoleFolds[guide.fold]=true;}
+    el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
+  },80);
+}
+function openOnlineSetup(source){
+  if(!ensureEditor())return false;
+  var guide=onlineSetupGuide(source);revealOnlineSetup(source,guide);mapMsg(guide.text,guide.fold?'warn':'ok');return true;
+}
 function applyMapSource(source,type){
   if(!ensureEditor()||['image','naver','google','offline'].indexOf(source)<0)return false;
   if(source!=='image'){
+    if((source==='naver'||source==='google')&&/^https?:$/.test(location.protocol)&&(!getOnlineKeys()[source]||!geoOK()&&!S.grid.hasMap)){openOnlineSetup(source);return false;}
     var error=!geoOK()?'기존 사진의 좌표를 먼저 보정하거나 새 수색 범위를 만드세요. 좌표 없는 표식을 온라인 지도에 옮길 수 없습니다.':onlineGeoError(S.grid.geo);
     error=error||(source==='offline'?(!selectedOfflinePack()?'현재 수색 범위를 포함하는 저장 지도를 먼저 선택하거나 내려받으세요.':''):onlineEnvironmentError(source));
     if(error){mapMsg(error,'warn');return false;}
   }
   cancelMapInteraction();pinMode=null;mapEditMode='view';
-  offlineFallback=false;S.grid.source=source;S.grid.mapType=source!=='offline'&&type==='satellite'?'satellite':'roadmap';
+  offlineFallback=false;onlineSourceDraft='';S.grid.source=source;S.grid.mapType=source!=='offline'&&type==='satellite'?'satellite':'roadmap';
   if(!commit())return false;
   mapMsg(onlineSourceName(source)+' 배경을 선택했습니다. 수색 범위·핀·기록은 유지됩니다.','ok');return true;
 }
@@ -4290,7 +4321,7 @@ function createOnlineArea(lat,lon,widthKm,source,type){
   resetSpatialGrid(next,true);
   Object.assign(next.grid,{source:source,offlineId:'',mapType:source==='offline'?'roadmap':type==='satellite'?'satellite':(type==='roadmap'?'roadmap':next.grid.mapType),geo:geo,ref1:null,ref2:null,mapId:null,hasMap:false,mapW:0,mapH:0,mapNatW:0,mapNatH:0,mapKB:0,mapVer:next.grid.mapVer+1});
   touchState(next);if(!persistCandidate(next))return false;
-  cancelMapInteraction();fileMutationSeq++;S=next;MAPDATA=null;mapIdLoaded=null;mapVerLoaded=S.grid.mapVer;lastSeenUpdated=S.meta.updated;
+  onlineSourceDraft='';cancelMapInteraction();fileMutationSeq++;S=next;MAPDATA=null;mapIdLoaded=null;mapVerLoaded=S.grid.mapVer;lastSeenUpdated=S.meta.updated;
   pinMode=null;mapEditMode='view';lastSweep=null;gridDimensionsDraft=null;
   broadcast();renderAll();sendPeer({type:'map',ver:S.grid.mapVer,data:null});gcMapBlobs();
   mapMsg('새 수색 범위를 만들었습니다. 지도에서 현장 위치를 대조한 뒤 핀·구역을 기록하세요.','ok');return true;
@@ -4299,7 +4330,7 @@ function onlineMapPanel(){
   var keys=getOnlineKeys(),center=geoOK()?geoAt(.5,.5):{lat:S.mission.lat,lon:S.mission.lon};
   function field(id,label,value,attrs){return '<label class="f"><span>'+label+'</span><input id="'+id+'" value="'+esc(value==null?'':value)+'" '+attrs+'></label>';}
   return '<div class="online-settings"><div class="f2"><label class="f"><span>배경 지도</span><select id="mapSourceSelect">'
-    +['image','naver','google','offline'].map(function(s){return '<option value="'+s+'"'+((S.grid.source||'image')===s?' selected':'')+'>'+onlineSourceName(s)+'</option>';}).join('')
+    +['image','naver','google','offline'].map(function(s){return '<option value="'+s+'"'+((onlineSourceDraft||S.grid.source||'image')===s?' selected':'')+'>'+onlineSourceName(s)+'</option>';}).join('')
     +'</select></label><label class="f"><span>지도 종류</span><select id="mapTypeSelect"><option value="roadmap">일반지도</option><option value="satellite"'+(S.grid.mapType==='satellite'?' selected':'')+'>위성지도</option></select></label></div>'
     +'<div class="row-tools"><button type="button" class="btn primary" data-online-action="source">배경 적용</button></div>'
     +'<p class="note">좌표가 있는 사진은 같은 구역·핀을 유지하며 전환합니다. 지도 이동은 수색 범위를 바꾸지 않습니다.</p>'+offlineMapPanel()
@@ -4420,7 +4451,8 @@ document.addEventListener('click',function(ev){
   if(action==='source')applyMapSource(root.querySelector('#mapSourceSelect').value,root.querySelector('#mapTypeSelect').value);
   if(action==='keys'){
     var keys=getOnlineKeys();['naver','google'].forEach(function(k){var el=root.querySelector('#'+k+'MapKey');if(el.value.trim())keys[k]=el.value.trim();});
-    if(saveOnlineKeys(keys)){Object.keys(onlineHosts).forEach(destroyOnlineHost);renderAll();mapMsg('지도 키를 이 브라우저에 저장했습니다. 키를 교체했다면 화면을 새로고침한 뒤 배경을 적용하세요.','ok');}
+    if(saveOnlineKeys(keys)){Object.keys(onlineHosts).forEach(destroyOnlineHost);renderAll();mapMsg('지도 키를 이 브라우저에 저장했습니다. 키를 교체했다면 화면을 새로고침한 뒤 배경을 적용하세요.','ok');
+      var draft=onlineSourceDraft;if((draft==='naver'||draft==='google')&&getOnlineKeys()[draft]){var guide=onlineSetupGuide(draft);revealOnlineSetup(draft,guide);mapMsg('키를 저장했습니다. '+guide.text.replace(/^[^ ]+ 키는 저장돼 있습니다\. /,''),'ok');}}
   }
   if(action==='forget'){
     try{localStorage.removeItem(ONLINE_KEYS_KEY);}catch(ignore){mapMsg('키를 삭제하지 못했습니다. 브라우저 사이트 설정을 확인하세요.','err');return;}
@@ -4433,6 +4465,7 @@ document.addEventListener('click',function(ev){
   }
 });
 
+document.addEventListener('change',function(ev){if(ev.target&&ev.target.id==='mapSourceSelect')onlineSourceDraft=ev.target.value;});
 window.addEventListener('storage',function(ev){if(ev.key===ONLINE_KEYS_KEY){Object.keys(onlineHosts).forEach(destroyOnlineHost);renderGridAll();}});
 
 /* 지역 지도는 출동 기록과 별도 보관한다. 자동 전환은 창의 보기만 바꾼다. */
@@ -4629,7 +4662,7 @@ function selectOfflinePack(id){
   if(!pack||!offlineCovers(pack,S.grid.geo)){offlineStatus('현재 수색 범위를 모두 포함하는 저장 지도를 선택하세요. 기존 구역·핀은 변경하지 않았습니다.');return false;}
   cancelMapInteraction();S.grid.offlineId=pack.id;S.grid.source='offline';S.grid.mapType='roadmap';
   offlineFallback=false;if(!commit())return false;
-  offlineStatus('저장한 지역 지도를 사용합니다. 핀·구역·담당·기록을 유지했습니다.');return true;
+  offlineStatus('저장한 지역 지도를 사용합니다. 핀·구역·담당·기록을 유지했습니다.');mapMsg('저장한 지역 지도로 바꿨습니다. 핀·구역·담당·기록은 그대로입니다.','ok');return true;
 }
 function activateOfflineFallback(message){
   if(!selectedOfflinePack()||S.grid.source==='image'||S.grid.source==='offline')return false;
@@ -8940,8 +8973,8 @@ function mountFieldTools(){
   if(!quick.hasAttribute('data-map-stage')){
     quick.dataset.mapStage='';quick.innerHTML='<div class="map-stage-current"><strong data-map-stage-current></strong><button type="button" class="btn" data-stage-action="change">지도 바꾸기</button></div>'
       +'<details data-map-source-choices><summary>먼저 사용할 지도를 고르세요</summary><div class="map-stage-choices">'
-      +'<button type="button" class="btn primary" data-act="mapfile">지도·현장 사진 넣기</button><button type="button" class="btn" data-stage-action="online">온라인 지도 선택</button><button type="button" class="btn" data-act="nav" data-sec="offlinePreparation">지역 지도 미리 저장</button><button type="button" class="btn" data-stage-action="gridonly">지도 없이 격자로 시작</button></div>'
-      +'<p class="note">사진 파일, 인터넷 지도, 미리 저장한 지역 지도 중 하나를 선택하세요. 지도가 아직 없으면 격자만으로 구역을 칠할 수 있습니다. 선택만으로 기존 자료가 바뀌지 않습니다.</p><div data-map-stage-online hidden></div>'
+      +'<button type="button" class="btn primary" data-act="mapfile">지도·현장 사진 넣기</button><button type="button" class="btn" data-stage-action="online">온라인 지도(네이버·구글)</button><button type="button" class="btn" data-act="nav" data-sec="offlinePreparation">지역 지도 미리 저장</button><button type="button" class="btn" data-stage-action="gridonly">지도 없이 격자로 시작</button></div>'
+      +'<p class="note">사진 파일, 인터넷 지도, 미리 저장한 지역 지도 중 하나를 선택하세요. 지도가 아직 없으면 격자만으로 구역을 칠할 수 있습니다. 선택만으로 기존 자료가 바뀌지 않습니다.</p><div data-map-stage-online hidden><div class="map-stage-google"><button type="button" class="btn" data-stage-google>구글지도 연결하기</button><span class="note">구글은 키 저장 → 배경 지도에서 구글지도 → 수색 범위·배경 적용 순서로 연결합니다.</span></div></div>'
       +'<details data-stage-extra><summary>추가 지도 설정</summary><div class="row-tools"><button type="button" class="btn" data-field-action="paste">지도 캡처 붙여넣기</button><button type="button" class="btn" data-act="nav" data-sec="mapSourceSelect">구글·다른 지도 설정</button><button type="button" class="btn" data-field-action="tools">격자·자유 구역 설정</button></div></details></details><p data-field-hint role="status" aria-live="polite"></p>';
     quick.querySelector('[data-map-source-choices]').addEventListener('toggle',function(){if(this.isConnected&&mapStageReady())mapStageState().choices=this.open;});
   }
@@ -10755,7 +10788,7 @@ function mapStageMount(){
   online.hidden=state.choice!=='online';
   if(bar){
     if(ready&&S.grid.source==='naver'){if(quick.nextElementSibling!==bar)quick.after(bar);bar.hidden=false;}
-    else if(state.choice==='online'&&choices.open){if(bar.parentElement!==online)online.appendChild(bar);bar.hidden=false;}
+    else if(state.choice==='online'&&choices.open){if(bar.parentElement!==online)online.insertBefore(bar,online.firstChild);bar.hidden=false;}
     else bar.hidden=true;
   }
   var hint=quick.querySelector('[data-field-hint]');if(hint)hint.hidden=!hint.textContent;
@@ -10807,6 +10840,7 @@ var stageOpenMapBase=openMapWorkspace,stageCloseMapBase=closeMapWorkspace;
 openMapWorkspace=function(id){mapStageToolsOpen=false;var result=stageOpenMapBase(id);mapStagePanelSync();return result;};
 closeMapWorkspace=function(){var workspace=mapDialog&&mapDialog.querySelector('[data-map-workspace]');mapStageToolsOpen=false;mapStageRestoreTools(workspace);var result=stageCloseMapBase();mapStageMount();return result;};
 document.addEventListener('click',function(ev){
+  if(ev.target.closest('[data-stage-google]')){openOnlineSetup('google');return;}
   var stage=ev.target.closest('[data-stage-action]');
   if(stage){var state=mapStageState();if(stage.dataset.stageAction==='online')mapStageChoose('online',true);
     else if(stage.dataset.stageAction==='gridonly'){
