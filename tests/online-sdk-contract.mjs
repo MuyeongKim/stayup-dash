@@ -26,6 +26,7 @@ async function context(config={}){
     const nativeTimeout=window.setTimeout.bind(window);
     if(config.fastTimeout)window.setTimeout=(fn,ms,...args)=>nativeTimeout(fn,ms>=10000?60:ms,...args);
     window.fakeApi=function(provider){
+      if(provider==='kakao')return fakeKakao();
       class LatLng{constructor(lat,lng){this.a=lat;this.b=lng;}lat(){return this.a;}lng(){return this.b;}}
       class Point{constructor(x,y){this.x=x;this.y=y;}}
       class Bounds{constructor(sw,ne){this.sw=sw;this.ne=ne;}}
@@ -57,7 +58,40 @@ async function context(config={}){
         Event:{addListener:(obj,e,fn)=>obj.addListener(e,fn),removeListener:listener=>listener.remove()},
         MapTypeId:{HYBRID:'hybrid',NORMAL:'normal'},RenderingType:{RASTER:'RASTER'}};
     };
-    window.finishLoad=function(provider){const api=fakeApi(provider);if(provider==='naver')window.naver={maps:api};else window.google={maps:api};const script=requests[requests.length-1];window[new URL(script.src).searchParams.get('callback')]();};
+    /* 카카오 가짜 SDK: 확대 단계가 거꾸로(1이 가장 가까움)이고, 이벤트 해제가 (대상, 이름, 함수) 방식이다. */
+    window.fakeKakao=function(){
+      class LatLng{constructor(lat,lng){this.a=lat;this.b=lng;}getLat(){return this.a;}getLng(){return this.b;}}
+      class Point{constructor(x,y){this.x=x;this.y=y;}}
+      class Bounds{constructor(sw,ne){this.sw=sw;this.ne=ne;}}
+      class Map{
+        constructor(el,opts){this.el=el;this.opts=opts;this.center=opts.center;this.level=opts.level;this.handlers={};this.relayouts=0;maps.push(this);}
+        on(event,fn){(this.handlers[event]||(this.handlers[event]=[])).push(fn);}
+        off(event,fn){this.handlers[event]=(this.handlers[event]||[]).filter(x=>x!==fn);}
+        emit(event){for(const fn of [...(this.handlers[event]||[])])fn();}
+        listenerCount(){return Object.values(this.handlers).reduce((n,list)=>n+list.length,0);}
+        getCenter(){return this.center;}
+        setCenter(c){this.center=c;this.emit('center_changed');nativeTimeout(()=>this.emit('idle'),0);}
+        getLevel(){return this.level;}
+        setLevel(level,options){this.level=Math.max(1,Math.min(14,level));this.levelOptions=options;this.emit('zoom_changed');}
+        setZoomable(value){this.zoomable=value;}
+        relayout(){this.relayouts++;}
+        getProjection(){const m=this,scale=()=>2**(20-m.level),w=()=>m.el.clientWidth/2,h=()=>m.el.clientHeight/2;return {
+          containerPointFromCoords(p){return new Point(w()+(p.getLng()-m.center.getLng())*scale(),h()+(m.center.getLat()-p.getLat())*scale());},
+          coordsFromContainerPoint(p){return new LatLng(m.center.getLat()-(p.y-h())/scale(),m.center.getLng()+(p.x-w())/scale());}
+        };}
+      }
+      return {Map,LatLng,Point,LatLngBounds:Bounds,MapTypeId:{ROADMAP:1,SKYVIEW:2,HYBRID:3},
+        event:{addListener:(obj,e,fn)=>{obj.on(e,fn);},removeListener:(obj,e,fn)=>{obj.off(e,fn);}}};
+    };
+    window.finishLoad=function(provider){
+      const script=requests[requests.length-1];
+      if(provider==='kakao'){
+        // autoload=false인 실제 SDK처럼 처음에는 load만 있고, load가 끝나야 Map 등이 생긴다.
+        window.kakao={maps:{load(cb){Object.assign(window.kakao.maps,fakeKakao());nativeTimeout(cb,0);}}};
+        script.onload();return;
+      }
+      const api=fakeApi(provider);if(provider==='naver')window.naver={maps:api};else window.google={maps:api};window[new URL(script.src).searchParams.get('callback')]();
+    };
     window.geo={north:36.01,south:35.99,east:127.02,west:126.98};
   },config);
   await page.addScriptTag({content:source});
@@ -85,7 +119,40 @@ for(const provider of ['naver','google']){
  });
  await run(provider+' projection timeout destroys incomplete map',async()=>{const p=await context({fastTimeout:true,noProjection:true});const result=await p.evaluate(async provider=>{const l=onlineSDK.load(provider,'test-key');finishLoad(provider);await l;const errors=[];let message='';try{await onlineSDK.create(provider,document.getElementById('map'),{geo},()=>{},m=>errors.push(m));}catch(e){message=e.message;}return {message,errors,destroyed:maps[0].destroyed};},provider);assert.match(result.message,/좌표 준비/);assert.equal(result.errors.length,1);assert.equal(result.destroyed,true);await p.close();});
 }
+await run('Kakao load: appkey + autoload=false, no callback, waits for kakao.maps.load',async()=>{
+ const p=await context();const r=await p.evaluate(async()=>{let done=false;const raw=onlineSDK.load('kakao','abc&appkey=evil');const same=raw===onlineSDK.load('kakao','abc&appkey=evil');const promise=raw.then(()=>{done=true;});const u=new URL(requests[0].src);finishLoad('kakao');await new Promise(r=>setTimeout(r,0));const early=done;await promise;let msg='';try{await onlineSDK.load('kakao','other-key');}catch(e){msg=e.message;}return {same,host:u.host,path:u.pathname,key:u.searchParams.get('appkey'),autoload:u.searchParams.get('autoload'),callback:u.searchParams.has('callback'),keys:u.searchParams.getAll('appkey').length,early,count:requests.length,msg};});
+ assert.equal(r.same,true);assert.equal(r.host,'dapi.kakao.com');assert.equal(r.path,'/v2/maps/sdk.js');assert.equal(r.key,'abc&appkey=evil');assert.equal(r.keys,1);assert.equal(r.autoload,'false');assert.equal(r.callback,false);assert.equal(r.count,1);assert.match(r.msg,/새로고침/);await p.close();
+});
+await run('Kakao request failure names key, domain and 카카오맵 사용 설정; timeout and missing SDK are actionable',async()=>{
+ const p=await context();const msg=await p.evaluate(async()=>{const promise=onlineSDK.load('kakao','test-key').catch(e=>e.message);requests[0].onerror();return await promise;});assert.match(msg,/JavaScript 키/);assert.match(msg,/도메인/);assert.match(msg,/사용 설정/);assert.match(msg,/인터넷 연결/);await p.close();
+ const q=await context({fastTimeout:true});const late=await q.evaluate(async()=>onlineSDK.load('kakao','test-key').catch(e=>e.message));assert.match(late,/인터넷 연결/);await q.close();
+ const m=await context();const bad=await m.evaluate(async()=>{const promise=onlineSDK.load('kakao','test-key').catch(e=>e.message);requests[0].onload();return await promise;});assert.match(bad,/SDK 준비/);await m.close();
+});
+await run('Kakao projection, inverted zoom levels, pan direction, gestures off and map type',async()=>{
+ const p=await context();const r=await p.evaluate(async()=>{const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;let redraw=0;const a=await onlineSDK.create('kakao',document.getElementById('map'),{geo,center:{lat:36,lon:127},zoom:16},()=>redraw++,()=>{});const level=maps[0].level;const origin=a.project({lat:36,lon:127});a.panBy(40,20);const after=a.project({lat:36,lon:127});const roundtrip=a.unproject(after);a.setZoom(17);const z17=[a.getZoom(),maps[0].level,maps[0].levelOptions&&maps[0].levelOptions.animate];a.setZoom(25);const top=[a.getZoom(),maps[0].level];a.setZoom(1);const far=maps[0].level;await new Promise(r=>setTimeout(r,40));
+  const sat=await onlineSDK.create('kakao',document.getElementById('host'),{geo,center:{lat:36,lon:127},zoom:12,type:'satellite'},()=>{},()=>{});
+  return {level,origin,after,roundtrip,z17,top,far,redraw,maxZoom:a.maxZoom,opts:maps[0].opts,zoomable:maps[0].zoomable,satType:maps[1].opts.mapTypeId,satLevel:maps[1].level};});
+ assert.equal(r.level,4);assert.deepEqual(r.origin,{x:320,y:180});assert.deepEqual(r.after,{x:280,y:160});assert.deepEqual(r.roundtrip,{lat:36,lon:127});
+ assert.deepEqual(r.z17,[17,3,false]);assert.deepEqual(r.top,[19,1]);assert.equal(r.far,14);assert.equal(r.maxZoom,19);assert.ok(r.redraw>0);
+ assert.equal(r.opts.draggable,false);assert.equal(r.opts.scrollwheel,false);assert.equal(r.opts.disableDoubleClickZoom,true);assert.equal(r.opts.keyboardShortcuts,false);assert.equal(r.opts.mapTypeId,1);assert.equal(r.zoomable,false);
+ assert.equal(r.satType,3);assert.equal(r.satLevel,8);await p.close();
+});
+await run('Kakao fit picks the closest level inside the 24/24/48 padding and settles before create resolves',async()=>{
+ const p=await context();const r=await p.evaluate(async()=>{const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const a=await onlineSDK.create('kakao',document.getElementById('map'),{geo},()=>{},()=>{});const nw=a.project({lat:geo.north,lon:geo.west}),se=a.project({lat:geo.south,lon:geo.east});const first=[a.getZoom(),maps[0].level];const before=JSON.stringify([maps[0].level,maps[0].center.getLat(),maps[0].center.getLng()]);await a.fitBounds(geo);const after=JSON.stringify([maps[0].level,maps[0].center.getLat(),maps[0].center.getLng()]);return {first,nw,se,same:before===after};});
+ // 0.04°×0.02° 범위는 592×288 칸 안에 확대 13(카카오 7단계)에서 들어가고 14에서는 넘친다.
+ assert.deepEqual(r.first,[13,7]);assert.ok(Math.abs((r.nw.x+r.se.x)/2-320)<0.01);assert.ok(Math.abs((r.nw.y+r.se.y)/2-168)<0.01);
+ assert.ok(r.se.x-r.nw.x<=592&&r.se.y-r.nw.y<=288);assert.equal(r.same,true);await p.close();
+});
+await run('Kakao fit waits for a hidden map area and finishes when it gets a size',async()=>{
+ const p=await context();const r=await p.evaluate(async()=>{const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const el=document.getElementById('map');el.style.display='none';let resolved=false;const promise=onlineSDK.create('kakao',el,{geo},()=>{},()=>{}).then(a=>{resolved=true;return a;});await new Promise(r=>setTimeout(r,60));const early=resolved;el.style.display='block';const a=await promise;return {early,zoom:a.getZoom(),relayouts:maps[0].relayouts};});
+ assert.equal(r.early,false);assert.equal(r.zoom,13);assert.ok(r.relayouts>0);await p.close();
+});
+await run('Kakao destroy removes every listener, empties the area and stops projecting',async()=>{
+ const p=await context();const r=await p.evaluate(async()=>{const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const el=document.getElementById('map');const a=await onlineSDK.create('kakao',el,{geo,center:{lat:36,lon:127},zoom:15},()=>{},()=>{});el.appendChild(document.createElement('i'));const live=maps[0].listenerCount();a.destroy();return {live,left:maps[0].listenerCount(),children:el.childElementCount,point:a.project({lat:36,lon:127})};});
+ assert.ok(r.live>0);assert.equal(r.left,0);assert.equal(r.children,0);assert.equal(r.point,null);await p.close();
+});
 await run('external SDK global is not silently adopted',async()=>{const p=await context();const result=await p.evaluate(async()=>{window.google={maps:fakeApi('google')};let msg='';try{await onlineSDK.load('google','test-key');}catch(e){msg=e.message;}return {msg,count:requests.length};});assert.match(result.msg,/이미 존재/);assert.equal(result.count,0);await p.close();});
+await run('external Kakao SDK global is not silently adopted',async()=>{const p=await context();const result=await p.evaluate(async()=>{window.kakao={maps:fakeKakao()};let msg='';try{await onlineSDK.load('kakao','test-key');}catch(e){msg=e.message;}return {msg,count:requests.length};});assert.match(result.msg,/이미 존재/);assert.equal(result.count,0);await p.close();});
 await run('initial asynchronous fit settles before create resolves',async()=>{
  const p=await context({deferFit:100,fitZoom:11});const r=await p.evaluate(async()=>{const l=onlineSDK.load('google','test-key');finishLoad('google');await l;let resolved=false;const promise=onlineSDK.create('google',document.getElementById('map'),{geo},()=>{},()=>{}).then(a=>{resolved=true;return a;});await new Promise(r=>setTimeout(r,35));const early=resolved;const a=await promise;return {early,zoom:a.getZoom()};});assert.equal(r.early,false);assert.equal(r.zoom,11);await p.close();
 });

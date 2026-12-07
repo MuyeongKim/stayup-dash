@@ -7,6 +7,7 @@ async function runOnlineMaps(){
   await onlineMapSettings();
   await onlineMapGeometry('naver');
   await onlineMapGeometry('google');
+  await onlineMapGeometry('kakao');
   await onlineMapAsyncFit();
   await onlineMapZoomLimit();
   await onlineMapReadonly();
@@ -104,7 +105,7 @@ function onlineMapScreenPoint(mock,x,y){
 }
 async function onlineMapSetup(){
   await workspaceSetup();
-  W.saveOnlineKeys(onlineMapValue({naver:'regression-naver-browser-key',google:'regression-google-browser-key'}));
+  W.saveOnlineKeys(onlineMapValue({naver:'regression-naver-browser-key',google:'regression-google-browser-key',kakao:'regression-kakao-browser-key'}));
   /* Two degrees at high latitude make a false equal-height row layout visible. */
   W.S.grid.geo=onlineMapValue({west:24,east:26,north:62,south:60,src:'manual',at:12345});
   W.S.grid.pinLast=onlineMapValue({x:45,y:45});W.S.grid.pinFound=onlineMapValue({x:55,y:55});
@@ -114,13 +115,13 @@ async function onlineMapSetup(){
 
 async function onlineMapSettings(){
   await workspaceSetup();group('온라인 지도 · 설정과 자료 보호');
-  var before=JSON.stringify(W.S),keys={naver:'regression-naver-browser-key',google:'regression-google-browser-key'};
+  var before=JSON.stringify(W.S),keys={naver:'regression-naver-browser-key',google:'regression-google-browser-key',kakao:'regression-kakao-browser-key'};
   var saved=W.saveOnlineKeys(onlineMapValue(keys)),loaded=W.getOnlineKeys();
   ok('지도 연결 키는 브라우저 설정에 저장하고 출동 상태를 바꾸지 않는다',
-    saved===true&&loaded.naver===keys.naver&&loaded.google===keys.google&&JSON.stringify(W.S)===before);
+    saved===true&&loaded.naver===keys.naver&&loaded.google===keys.google&&loaded.kakao===keys.kakao&&JSON.stringify(W.S)===before);
   var exported=W.exportPayload(true);
-  ok('JSON 보관 파일에 네이버·구글 연결 키가 들어가지 않는다',
-    exported.indexOf(keys.naver)<0&&exported.indexOf(keys.google)<0);
+  ok('JSON 보관 파일에 네이버·구글·카카오 연결 키가 들어가지 않는다',
+    exported.indexOf(keys.naver)<0&&exported.indexOf(keys.google)<0&&exported.indexOf(keys.kakao)<0);
   var raw=onlineMapValue(W.S);raw.grid.source='https://untrusted.example/map';raw.grid.mapType='arbitrary';
   var clean=W.migrate(raw);
   ok('지원하지 않는 지도 공급자와 지도 종류를 안전한 기본값으로 정규화한다',
@@ -133,6 +134,8 @@ async function onlineMapSettings(){
   ok('온라인 지도의 공급자·종류와 고정 수색 범위를 저장 자료에서 복원한다',
     clean.grid.source==='naver'&&clean.grid.mapType==='satellite'&&clean.grid.geo
     &&clean.grid.geo.src==='online'&&clean.grid.geo.west===127.1&&clean.grid.geo.north===35.2);
+  raw.grid.source='kakao';
+  ok('카카오지도 배경도 저장 자료에서 그대로 복원한다',W.migrate(raw).grid.source==='kakao');
   W.S.grid.geo=null;W.commit();before=JSON.stringify(W.S);
   ok('좌표 없는 이미지의 표식을 임의의 온라인 위치로 옮기지 않는다',
     W.applyMapSource('naver','roadmap')===false&&JSON.stringify(W.S)===before);
@@ -321,6 +324,8 @@ async function onlineMapNewArea(){
   var payload=W.exportPayload(true),rawRecovery=W.localStorage.getItem(W.RECOVERY_KEY)||'';
   ok('온라인 수색 자료와 복구본에도 연결 키를 포함하지 않는다',
     payload.indexOf('regression-naver-browser-key')<0&&payload.indexOf('regression-google-browser-key')<0
-    &&rawRecovery.indexOf('regression-naver-browser-key')<0&&rawRecovery.indexOf('regression-google-browser-key')<0);
+    &&payload.indexOf('regression-kakao-browser-key')<0
+    &&rawRecovery.indexOf('regression-naver-browser-key')<0&&rawRecovery.indexOf('regression-google-browser-key')<0
+    &&rawRecovery.indexOf('regression-kakao-browser-key')<0);
   W.confirm=confirm;
 }

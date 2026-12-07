@@ -2586,7 +2586,7 @@ function migrate(raw){
 
   var g = isPlainObject(raw.grid) ? raw.grid : {};
   d.grid.offlineId=sanText(g.offlineId,128);
-  d.grid.source=['naver','google','offline'].indexOf(g.source)>=0?g.source:'image';
+  d.grid.source=['naver','google','kakao','offline'].indexOf(g.source)>=0?g.source:'image';
   d.grid.mapType=g.mapType==='satellite'?'satellite':'roadmap';
   d.grid.viewLock=mapPositionNormalizeLock(g.viewLock);
   d.grid.rows=sanInt(g.rows,1,12,5); d.grid.cols=sanInt(g.cols,1,12,6); d.grid.cells={};
@@ -3589,7 +3589,7 @@ function fieldNormalizeGrid(raw){
     var geo=old.geo===null?null:old.geo;
     if(geo&&validateGeo(geo).err)throw Error('이전 지도 좌표가 올바르지 않습니다.');
     return {id:item.id,at:item.at,reason:sanText(item.reason,120),grid:{rows:old.rows,cols:old.cols,cells:cells,generation:sanText(old.generation,100),layout:FieldGeometry.layout(old.layout),regions:regions(old.regions),geo:geo?Object.assign({},geo):null,
-      mapId:old.mapId&&/^[a-z0-9_-]{3,100}$/i.test(old.mapId)?old.mapId:null,mapVer:sanInt(old.mapVer,0,2147483647,0),source:['image','naver','google','offline'].includes(old.source)?old.source:'image',mapW:sanInt(old.mapW,0,100000,0),mapH:sanInt(old.mapH,0,100000,0),equipment:equipmentNormalize(old.equipment),lines:linesNormalize(old.lines)},
+      mapId:old.mapId&&/^[a-z0-9_-]{3,100}$/i.test(old.mapId)?old.mapId:null,mapVer:sanInt(old.mapVer,0,2147483647,0),source:['image','naver','google','kakao','offline'].includes(old.source)?old.source:'image',mapW:sanInt(old.mapW,0,100000,0),mapH:sanInt(old.mapH,0,100000,0),equipment:equipmentNormalize(old.equipment),lines:linesNormalize(old.lines)},
       drones:(Array.isArray(item.drones)?item.drones:[]).slice(0,50).map(function(d){return {id:sanText(d.id,80),name:sanText(d.name,80),zone:sanText(d.zone,40)};})};
   });
   return {layout:FieldGeometry.layout(raw.layout),regions:regions(raw.regions),history:history};
@@ -3845,10 +3845,11 @@ var onlineSDK = (function () {
   var LOAD_TIMEOUT = 20000;
   var PROJECTION_TIMEOUT = 15000;
 
-  function name(provider) { return provider === 'naver' ? '네이버지도' : '구글지도'; }
-  function validProvider(provider) { return provider === 'naver' || provider === 'google'; }
+  function name(provider) { return provider === 'naver' ? '네이버지도' : provider === 'kakao' ? '카카오지도' : '구글지도'; }
+  function validProvider(provider) { return provider === 'naver' || provider === 'google' || provider === 'kakao'; }
   function asError(message) { return new Error(message); }
   function apiFor(provider) {
+    if (provider === 'kakao') return window.kakao && window.kakao.maps;
     return provider === 'naver' ? window.naver && window.naver.maps : window.google && window.google.maps;
   }
   function validApi(api) {
@@ -3862,6 +3863,12 @@ var onlineSDK = (function () {
         && typeof api.Point === 'function' && typeof api.Size === 'function'
         && typeof api.LatLngBounds === 'function' && typeof api.OverlayView === 'function'
         && api.Event && typeof api.Event.addListener === 'function';
+    }
+    if (provider === 'kakao') {
+      return api && typeof api.Map === 'function' && typeof api.LatLng === 'function'
+        && typeof api.Point === 'function' && typeof api.LatLngBounds === 'function'
+        && api.MapTypeId && api.event && typeof api.event.addListener === 'function'
+        && typeof api.event.removeListener === 'function';
     }
     return validApi(api);
   }
@@ -3898,7 +3905,8 @@ var onlineSDK = (function () {
     if (!state) {
       state = { key: key, status: 'idle', api: null, errors: new Set(), authError: null, rejectLoad: null };
       providers[provider] = state;
-      installAuthHook(provider, state);
+      // 카카오는 인증 실패 신호가 따로 없고, 키·도메인·사용 설정이 틀리면 SDK 파일 요청 자체가 실패한다.
+      if (provider !== 'kakao') installAuthHook(provider, state);
     }
     state.status = 'loading';
     state.promise = new Promise(function (resolve, reject) {
@@ -3912,6 +3920,7 @@ var onlineSDK = (function () {
         clearTimeout(timer);
         state.rejectLoad = null;
         script.onerror = null;
+        script.onload = null;
         // A timed-out request may still complete. Ignore its late callback.
         window[callbackName] = function () {};
         if (error) {
@@ -3935,9 +3944,21 @@ var onlineSDK = (function () {
       };
       var url = new URL(provider === 'naver'
         ? 'https://oapi.map.naver.com/openapi/v3/maps.js'
+        : provider === 'kakao' ? 'https://dapi.kakao.com/v2/maps/sdk.js'
         : 'https://maps.googleapis.com/maps/api/js');
-      url.searchParams.set(provider === 'naver' ? 'ncpKeyId' : 'key', key);
-      url.searchParams.set('callback', callbackName);
+      if (provider === 'kakao') {
+        // 카카오는 callback 주소 인자가 없다. 파일을 받은 뒤 kakao.maps.load로 준비 완료를 기다린다.
+        url.searchParams.set('appkey', key);
+        url.searchParams.set('autoload', 'false');
+        script.onload = function () {
+          var maps = window.kakao && window.kakao.maps;
+          if (maps && typeof maps.load === 'function') maps.load(function () { window[callbackName](); });
+          else window[callbackName]();
+        };
+      } else {
+        url.searchParams.set(provider === 'naver' ? 'ncpKeyId' : 'key', key);
+        url.searchParams.set('callback', callbackName);
+      }
       if (provider === 'google') {
         url.searchParams.set('loading', 'async');
         url.searchParams.set('v', 'quarterly');
@@ -3947,7 +3968,9 @@ var onlineSDK = (function () {
       script.async = true;
       script.src = url.toString();
       script.onerror = function () {
-        finish(asError(name(provider) + '를 불러오지 못했습니다. 인터넷 연결과 브라우저의 지도 요청 차단 여부를 확인한 뒤 다시 연결해 주세요.'));
+        finish(asError(provider === 'kakao'
+          ? '카카오지도를 불러오지 못했습니다. JavaScript 키, 카카오 앱에 등록한 사이트 도메인, 카카오맵 사용 설정(ON)과 인터넷 연결을 확인한 뒤 다시 연결해 주세요. 사진 지도는 계속 사용할 수 있습니다.'
+          : name(provider) + '를 불러오지 못했습니다. 인터넷 연결과 브라우저의 지도 요청 차단 여부를 확인한 뒤 다시 연결해 주세요.'));
       };
       timer = setTimeout(function () {
         finish(asError(name(provider) + ' 연결 시간이 초과되었습니다. 인터넷 연결을 확인하고 새로고침하거나 사진 지도로 전환해 주세요.'));
@@ -3988,12 +4011,22 @@ var onlineSDK = (function () {
         lon: (options.geo.east + options.geo.west) / 2
       };
       var zoom = Number.isFinite(options.zoom) ? Math.max(1, Math.min(21, options.zoom)) : 15;
+      var kakao = provider === 'kakao';
+      // 카카오는 확대 단계가 거꾸로다(1이 가장 가까움, 14가 가장 멂). 앱 안에서는 구글·네이버와 같은 확대 숫자로 맞춘다.
+      // 카카오 1단계 ≈ 확대 19, 3단계 ≈ 확대 17(화면 1점 ≈ 1m).
+      var KAKAO_MAX_ZOOM = 19;
+      function kakaoLevel(value) { return Math.max(1, Math.min(14, Math.round(20 - value))); }
+      function mapZoom() { return kakao ? 20 - map.getLevel() : map.getZoom(); }
       function latLng(point) { return new api.LatLng(point.lat, point.lon); }
-      function position(value) { return value ? { lat: value.lat(), lon: value.lng() } : null; }
+      function position(value) {
+        if (!value) return null;
+        return kakao ? { lat: value.getLat(), lon: value.getLng() } : { lat: value.lat(), lon: value.lng() };
+      }
       function finitePixel(value) { return value && Number.isFinite(value.x) && Number.isFinite(value.y); }
       function project(point) {
         if (disposed || !projection || !validPoint(point)) return null;
         var pixel = provider === 'naver' ? projection.fromCoordToOffset(latLng(point))
+          : kakao ? projection.containerPointFromCoords(latLng(point))
           : projection.fromLatLngToContainerPixel(latLng(point));
         return finitePixel(pixel) ? { x: pixel.x, y: pixel.y } : null;
       }
@@ -4001,9 +4034,41 @@ var onlineSDK = (function () {
         if (disposed || !projection || !finitePixel(pixel)) return null;
         var point = new api.Point(pixel.x, pixel.y);
         var value = provider === 'naver' ? projection.fromOffsetToCoord(point)
+          : kakao ? projection.coordsFromContainerPoint(point)
           : projection.fromContainerPixelToLatLng(point);
         var result = position(value);
         return validPoint(result) ? result : null;
+      }
+      function listen(event, handler) {
+        if (provider === 'naver') return api.Event.addListener(map, event, handler);
+        if (kakao) { api.event.addListener(map, event, handler); return { target: map, event: event, handler: handler }; }
+        return map.addListener(event, handler);
+      }
+      function unlisten(listener) {
+        if (provider === 'naver') api.Event.removeListener(listener);
+        else if (kakao) api.event.removeListener(listener.target, listener.event, listener.handler);
+        else listener.remove();
+      }
+      // 카카오에는 여백을 준 범위 맞춤이 없어 직접 계산한다. 위 24·좌우 24·아래 48 여백 안에 들어가는
+      // 가장 가까운 단계를 고르고, 범위 가운데가 화면 가운데보다 12점 위에 오게 한다(구글·네이버와 같은 결과).
+      function kakaoFit(geo) {
+        var w = element.clientWidth - 48, h = element.clientHeight - 72;
+        if (!projection || w <= 0 || h <= 0) return false;
+        var nw = project({ lat: geo.north, lon: geo.west }), se = project({ lat: geo.south, lon: geo.east });
+        if (!finitePixel(nw) || !finitePixel(se)) return false;
+        var bw = se.x - nw.x, bh = se.y - nw.y, now = map.getLevel(), target = 14;
+        if (!(bw > 0 && bh > 0)) return false;
+        for (var level = 1; level <= 14; level++) {
+          var scale = Math.pow(2, now - level);
+          if (bw * scale <= w && bh * scale <= h) { target = level; break; }
+        }
+        var middle = unproject({ x: (nw.x + se.x) / 2, y: (nw.y + se.y) / 2 });
+        if (!middle) return false;
+        map.setLevel(target, { animate: false });
+        map.setCenter(latLng(middle));
+        var shifted = unproject({ x: element.clientWidth / 2, y: element.clientHeight / 2 + 12 });
+        if (shifted) map.setCenter(latLng(shifted));
+        return true;
       }
       function destroy() {
         if (disposed) return;
@@ -4013,15 +4078,13 @@ var onlineSDK = (function () {
         state.errors.delete(fail);
         cancelFit(asError('지도 연결이 해제되어 범위 맞춤을 취소했습니다.'));
         if (observer) observer.disconnect();
-        listeners.forEach(function (listener) {
-          if (provider === 'naver') api.Event.removeListener(listener);
-          else listener.remove();
-        });
+        listeners.forEach(unlisten);
         listeners = [];
         if (overlay) { overlay.setMap(null); overlay = null; }
         if (map) {
           if (provider === 'naver') map.destroy();
-          else { api.event.clearInstanceListeners(map); map.unbindAll(); }
+          else if (!kakao) { api.event.clearInstanceListeners(map); map.unbindAll(); }
+          // 카카오 지도는 따로 없애는 기능이 없어 이벤트를 모두 떼고 화면 요소를 비운다.
         }
         projection = null;
         map = null;
@@ -4056,7 +4119,7 @@ var onlineSDK = (function () {
         });
       }
       function camera() {
-        return { center: position(map.getCenter()), zoom: map.getZoom() };
+        return { center: position(map.getCenter()), zoom: mapZoom() };
       }
       function sameCamera(a, b) {
         return a && b && a.center && b.center && a.zoom === b.zoom
@@ -4078,18 +4141,17 @@ var onlineSDK = (function () {
         } catch (_) { return false; }
         if (!finitePixel(nw) || !finitePixel(se)) return false;
         var w = element.clientWidth - 48, h = element.clientHeight - 72;
-        var bw = se.x - nw.x, bh = se.y - nw.y, z = map.getZoom();
-        return w > 0 && h > 0 && bw > 0 && bh > 0 && bw <= w + 0.1 && bh <= h + 0.1
-          && Math.abs((nw.x + se.x) / 2 - element.clientWidth / 2) < 0.1
-          && Math.abs((nw.y + se.y) / 2 - (element.clientHeight / 2 - 12)) < 0.1
-          && (z >= 21 || bw * 2 > w || bh * 2 > h);
+        var bw = se.x - nw.x, bh = se.y - nw.y, z = mapZoom();
+        // 카카오는 좌표를 자체 격자로 바꿔 계산하므로 1점 남짓의 반올림을 허용한다.
+        var tolerance = kakao ? 1.5 : 0.1;
+        return w > 0 && h > 0 && bw > 0 && bh > 0 && bw <= w + tolerance && bh <= h + tolerance
+          && Math.abs((nw.x + se.x) / 2 - element.clientWidth / 2) < tolerance
+          && Math.abs((nw.y + se.y) / 2 - (element.clientHeight / 2 - 12)) < tolerance
+          && (z >= (kakao ? KAKAO_MAX_ZOOM : 21) || bw * 2 > w || bh * 2 > h);
       }
       function releaseFit(operation) {
         clearTimeout(operation.timer);
-        if (operation.listener) {
-          if (provider === 'naver') api.Event.removeListener(operation.listener);
-          else operation.listener.remove();
-        }
+        if (operation.listener) unlisten(operation.listener);
         if (pendingFit === operation) pendingFit = null;
       }
       function cancelFit(error) {
@@ -4117,8 +4179,7 @@ var onlineSDK = (function () {
             // Ignore a loading/resize idle at the unchanged pre-fit camera.
             if (!sameCamera(operation.before, camera()) || fitAlreadyMatches(operation.geo)) finishFit(operation);
           }
-          operation.listener = provider === 'naver' ? api.Event.addListener(map, 'idle', onIdle)
-            : map.addListener('idle', onIdle);
+          operation.listener = listen('idle', onIdle);
           operation.timer = setTimeout(function () {
             if (pendingFit !== operation) return;
             if (fitAlreadyMatches(operation.geo)) { finishFit(operation); return; }
@@ -4131,6 +4192,9 @@ var onlineSDK = (function () {
             if (provider === 'naver') {
               map.fitBounds(new api.LatLngBounds(new api.LatLng(geo.south, geo.west), new api.LatLng(geo.north, geo.east)),
                 { top: 24, right: 24, bottom: 48, left: 24, maxZoom: 21 });
+            } else if (kakao) {
+              // 지도 칸이 아직 숨어 있으면 크기가 생길 때(resize) 다시 맞춘다.
+              kakaoFit(geo);
             } else {
               map.fitBounds({ north: geo.north, south: geo.south, east: geo.east, west: geo.west },
                 { top: 24, right: 24, bottom: 48, left: 24 });
@@ -4149,8 +4213,14 @@ var onlineSDK = (function () {
         if (disposed || !map || !element.clientWidth || !element.clientHeight) return;
         var oldCenter = map.getCenter();
         if (provider === 'naver') map.setSize(new api.Size(element.clientWidth, element.clientHeight));
+        // 카카오는 칸 크기가 바뀌면 relayout을 불러야 타일을 다시 깐다.
+        if (kakao) map.relayout();
         // Google resizes with its container; preserve the camera and update our layer.
         if (oldCenter && !pendingFit) map.setCenter(oldCenter);
+        if (kakao && pendingFit) {
+          var operation = pendingFit;
+          if (kakaoFit(operation.geo) && pendingFit === operation && fitAlreadyMatches(operation.geo)) finishFit(operation);
+        }
         queueDraw();
       }
       try {
@@ -4163,6 +4233,16 @@ var onlineSDK = (function () {
             disableKineticPan: true, zoomControl: false, mapTypeControl: false, tileTransition: false,
             logoControl: true, mapDataControl: true, scaleControl: true
           });
+        } else if (kakao) {
+          // 끌기·휠·두 번 누르기 확대는 앱이 직접 처리하므로 카카오 쪽 조작은 끈다. 저작권 표시는 카카오가 그대로 둔다.
+          map = new api.Map(element, {
+            center: latLng(center), level: kakaoLevel(zoom),
+            mapTypeId: options.type === 'satellite' ? api.MapTypeId.HYBRID : api.MapTypeId.ROADMAP,
+            draggable: false, scrollwheel: false, disableDoubleClick: true, disableDoubleClickZoom: true,
+            keyboardShortcuts: false, tileAnimation: false
+          });
+          if (typeof map.setZoomable === 'function') map.setZoomable(false);
+          projection = map.getProjection();
         } else {
           map = new api.Map(element, {
             center: latLng(center), zoom: zoom, minZoom: 1, maxZoom: 21,
@@ -4183,10 +4263,12 @@ var onlineSDK = (function () {
             if (disposed || !map || !Number.isFinite(value)) return;
             cancelFit(asError('지도 확대·축소로 범위 맞춤을 취소했습니다.'));
             value = Math.max(1, Math.min(21, value));
-            if (provider === 'naver') map.setZoom(value, false); else map.setZoom(value);
+            if (provider === 'naver') map.setZoom(value, false);
+            else if (kakao) map.setLevel(kakaoLevel(value), { animate: false });
+            else map.setZoom(value);
             queueDraw();
           },
-          getZoom: function () { return !disposed && map ? map.getZoom() : null; },
+          getZoom: function () { return !disposed && map ? mapZoom() : null; },
           getCenter: function () { return !disposed && map ? position(map.getCenter()) : null; },
           setCenter: function (point) {
             if (!disposed && map && validPoint(point)) {
@@ -4205,19 +4287,23 @@ var onlineSDK = (function () {
           resize: resize,
           destroy: destroy
         };
-        ['bounds_changed', 'zoom_changed', 'center_changed', 'projection_changed', 'idle'].forEach(function (event) {
-          listeners.push(provider === 'naver' ? api.Event.addListener(map, event, queueDraw)
-            : map.addListener(event, queueDraw));
+        if (kakao) adapter.maxZoom = KAKAO_MAX_ZOOM;
+        (kakao ? ['bounds_changed', 'zoom_changed', 'center_changed', 'idle', 'tilesloaded']
+          : ['bounds_changed', 'zoom_changed', 'center_changed', 'projection_changed', 'idle']).forEach(function (event) {
+          listeners.push(listen(event, queueDraw));
         });
-        overlay = new api.OverlayView();
-        overlay.onAdd = function () {};
-        overlay.onRemove = function () { projection = null; };
-        overlay.draw = function () {
-          if (disposed || !map) return;
-          projection = provider === 'naver' ? map.getProjection() : overlay.getProjection();
-          queueDraw();
-        };
-        overlay.setMap(map);
+        // 카카오는 지도에서 바로 좌표 변환기를 받으므로 덧그림 층(OverlayView)이 필요 없다.
+        if (!kakao) {
+          overlay = new api.OverlayView();
+          overlay.onAdd = function () {};
+          overlay.onRemove = function () { projection = null; };
+          overlay.draw = function () {
+            if (disposed || !map) return;
+            projection = provider === 'naver' ? map.getProjection() : overlay.getProjection();
+            queueDraw();
+          };
+          overlay.setMap(map);
+        }
         if (!initialFitted) {
           fitBounds(options.geo).then(function () { initialFitted = true; queueDraw(); }, fail);
         }
@@ -4237,16 +4323,18 @@ var onlineSDK = (function () {
 /* 온라인 배경은 선택한 경우에만 SDK를 불러온다. 출동 데이터와 인증 설정은 분리한다. */
 var ONLINE_KEYS_KEY=PRACTICE_MODE?'stayup.practice.onlineKeys.v1':'stayup.onlineKeys.v1';
 var onlineHosts=Object.create(null);
-function isOnlineMap(){return ['naver','google','offline'].indexOf(S.grid.source)>=0;}
-function onlineSourceName(source){return {image:'지도·현장 사진',naver:'네이버지도',google:'구글지도',offline:'저장한 지역 지도'}[source]||'지도·현장 사진';}
+function isOnlineMap(){return ['naver','google','kakao','offline'].indexOf(S.grid.source)>=0;}
+/* 키로 불러오는 인터넷 지도(저장한 지역 지도는 제외) */
+function isOnlineProvider(source){return source==='naver'||source==='google'||source==='kakao';}
+function onlineSourceName(source){return {image:'지도·현장 사진',naver:'네이버지도',google:'구글지도',kakao:'카카오지도',offline:'저장한 지역 지도'}[source]||'지도·현장 사진';}
 function getOnlineKeys(){
-  try{var value=JSON.parse(localStorage.getItem(ONLINE_KEYS_KEY)||'{}');return {naver:typeof value.naver==='string'?value.naver:'',google:typeof value.google==='string'?value.google:''};}
-  catch(ignore){return {naver:'',google:''};}
+  try{var value=JSON.parse(localStorage.getItem(ONLINE_KEYS_KEY)||'{}');return {naver:typeof value.naver==='string'?value.naver:'',google:typeof value.google==='string'?value.google:'',kakao:typeof value.kakao==='string'?value.kakao:''};}
+  catch(ignore){return {naver:'',google:'',kakao:''};}
 }
 function saveOnlineKeys(keys){
   if(!ensureEditor())return false;
-  var clean={naver:String(keys.naver||'').trim(),google:String(keys.google||'').trim()};
-  if(![clean.naver,clean.google].every(function(k){return !k||/^[A-Za-z0-9_-]{5,200}$/.test(k);})){mapMsg('키 형식을 확인하세요. URL이나 Client Secret이 아닌 웹 지도용 키를 입력하세요.','err');return false;}
+  var clean={naver:String(keys.naver||'').trim(),google:String(keys.google||'').trim(),kakao:String(keys.kakao||'').trim()};
+  if(![clean.naver,clean.google,clean.kakao].every(function(k){return !k||/^[A-Za-z0-9_-]{5,200}$/.test(k);})){mapMsg('키 형식을 확인하세요. URL이나 Client Secret이 아닌 웹 지도용 키를 입력하세요.','err');return false;}
   try{var raw=JSON.stringify(clean);localStorage.setItem(ONLINE_KEYS_KEY,raw);if(localStorage.getItem(ONLINE_KEYS_KEY)!==raw)throw new Error('write');}
   catch(ignore){mapMsg('지도 키를 저장하지 못했습니다. 브라우저 저장공간을 확인하세요.','err');return false;}
   return true;
@@ -4267,7 +4355,7 @@ function onlineEnvironmentError(source){
 var onlineSourceDraft='';
 function onlineSetupGuide(source){
   var name=onlineSourceName(source),key=!!getOnlineKeys()[source];
-  if(!key)return {fold:'online-keys',focus:source==='naver'?'#naverMapKey':'#googleMapKey',text:name+' 연결 순서: ① 아래 온라인 지도 연결 설정에 키를 넣고 이 브라우저에 키 저장 → ② 배경 지도에서 '+name+' 선택 → ③ 수색 범위가 없으면 새 수색 범위 만들기, 있으면 배경 적용. 지금은 ①부터 하세요.'};
+  if(!key)return {fold:'online-keys',focus:'#'+source+'MapKey',text:name+' 연결 순서: ① 아래 온라인 지도 연결 설정에 키를 넣고 이 브라우저에 키 저장 → ② 배경 지도에서 '+name+' 선택 → ③ 수색 범위가 없으면 새 수색 범위 만들기, 있으면 배경 적용. 지금은 ①부터 하세요.'};
   if(!geoOK())return {fold:'online-area',focus:'#onlineLat',text:name+' 키는 저장돼 있습니다. 수색 범위가 아직 없으니 아래 새 수색 범위 만들기에 중심 위도·경도를 넣고 만드세요. 배경 지도가 '+name+'이면 만들면서 바로 적용됩니다.'};
   return {fold:'',focus:'[data-online-action="source"]',text:name+' 키와 수색 범위가 준비돼 있습니다. 배경 지도에서 '+name+'를 고르고 배경 적용을 누르세요.'};
 }
@@ -4292,9 +4380,9 @@ function openOnlineSetup(source){
   var guide=onlineSetupGuide(source);revealOnlineSetup(source,guide);mapMsg(guide.text,guide.fold?'warn':'ok');return true;
 }
 function applyMapSource(source,type){
-  if(!ensureEditor()||['image','naver','google','offline'].indexOf(source)<0)return false;
+  if(!ensureEditor()||['image','naver','google','kakao','offline'].indexOf(source)<0)return false;
   if(source!=='image'){
-    if((source==='naver'||source==='google')&&/^https?:$/.test(location.protocol)&&(!getOnlineKeys()[source]||!geoOK()&&!S.grid.hasMap)){openOnlineSetup(source);return false;}
+    if(isOnlineProvider(source)&&/^https?:$/.test(location.protocol)&&(!getOnlineKeys()[source]||!geoOK()&&!S.grid.hasMap)){openOnlineSetup(source);return false;}
     var error=!geoOK()?'기존 사진의 좌표를 먼저 보정하거나 새 수색 범위를 만드세요. 좌표 없는 표식을 온라인 지도에 옮길 수 없습니다.':onlineGeoError(S.grid.geo);
     error=error||(source==='offline'?(!selectedOfflinePack()?'현재 수색 범위를 포함하는 저장 지도를 먼저 선택하거나 내려받으세요.':''):onlineEnvironmentError(source));
     if(error){mapMsg(error,'warn');return false;}
@@ -4308,7 +4396,7 @@ function createOnlineArea(lat,lon,widthKm,source,type){
   if(!ensureEditor())return false;
   lat=Number(lat);lon=Number(lon);widthKm=Number(widthKm);
   if(!isFinite(lat)||!isFinite(lon)||!isFinite(widthKm)||Math.abs(lat)>84||Math.abs(lon)>180||widthKm<.1||widthKm>100){mapMsg('중심 위도(-84~84), 경도(-180~180), 가로 범위(0.1~100km)를 확인하세요.','err');return false;}
-  if(source!=='naver'&&source!=='google'&&source!=='offline'){mapMsg('새 수색 범위에 사용할 네이버·구글 또는 저장한 지역 지도를 먼저 선택하세요.','warn');return false;}
+  if(!isOnlineProvider(source)&&source!=='offline'){mapMsg('새 수색 범위에 사용할 네이버·구글·카카오 또는 저장한 지역 지도를 먼저 선택하세요.','warn');return false;}
   var environmentError=source==='offline'?offlineRequirements():onlineEnvironmentError(source);if(environmentError){mapMsg(environmentError,'warn');return false;}
   var dx=widthKm*1000/(MPD_LAT*Math.cos(lat*RAD))/2,dy=widthKm*1000*.625/MPD_LAT/2;
   var geo={north:lat+dy,south:lat-dy,west:lon-dx,east:lon+dx,src:'online',at:Date.now()},error=onlineGeoError(geo);
@@ -4330,16 +4418,17 @@ function onlineMapPanel(){
   var keys=getOnlineKeys(),center=geoOK()?geoAt(.5,.5):{lat:S.mission.lat,lon:S.mission.lon};
   function field(id,label,value,attrs){return '<label class="f"><span>'+label+'</span><input id="'+id+'" value="'+esc(value==null?'':value)+'" '+attrs+'></label>';}
   return '<div class="online-settings"><div class="f2"><label class="f"><span>배경 지도</span><select id="mapSourceSelect">'
-    +['image','naver','google','offline'].map(function(s){return '<option value="'+s+'"'+((onlineSourceDraft||S.grid.source||'image')===s?' selected':'')+'>'+onlineSourceName(s)+'</option>';}).join('')
+    +['image','naver','google','kakao','offline'].map(function(s){return '<option value="'+s+'"'+((onlineSourceDraft||S.grid.source||'image')===s?' selected':'')+'>'+onlineSourceName(s)+'</option>';}).join('')
     +'</select></label><label class="f"><span>지도 종류</span><select id="mapTypeSelect"><option value="roadmap">일반지도</option><option value="satellite"'+(S.grid.mapType==='satellite'?' selected':'')+'>위성지도</option></select></label></div>'
     +'<div class="row-tools"><button type="button" class="btn primary" data-online-action="source">배경 적용</button></div>'
     +'<p class="note">좌표가 있는 사진은 같은 구역·핀을 유지하며 전환합니다. 지도 이동은 수색 범위를 바꾸지 않습니다.</p>'+offlineMapPanel()
     +'<details class="settings-fold" data-fold="online-keys"><summary>온라인 지도 연결 설정</summary>'
     +field('naverMapKey','NAVER Client ID (ncpKeyId)','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.naver?'저장됨 · 변경할 때만 입력':'웹 지도용 Client ID 입력')+'"')
     +field('googleMapKey','Google Maps API 키','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.google?'저장됨 · 변경할 때만 입력':'Maps JavaScript API 키 입력')+'"')
+    +field('kakaoMapKey','카카오 JavaScript 키','','type="password" autocomplete="off" spellcheck="false" placeholder="'+(keys.kakao?'저장됨 · 변경할 때만 입력':'JavaScript 키 입력(REST API 키 아님)')+'"')
     +'<div class="row-tools"><button type="button" class="btn" data-online-action="keys">이 브라우저에 키 저장</button><button type="button" class="btn" data-online-action="forget">저장한 키 삭제</button></div>'
-    +'<p class="note">NAVER: Web Dynamic Map과 서비스 URL을 등록하세요. Google: Maps JavaScript API·결제를 활성화하고 웹사이트/API 제한을 설정하세요. Client Secret은 입력하지 않습니다. 키는 이 브라우저에 저장되며 상황 JSON·복구본에 포함되지 않습니다. 인터넷과 localhost/HTTPS 주소가 필요하며 이용량에 따라 비용이 발생할 수 있습니다.</p>'
-    +'<p class="note"><a href="https://guide.ncloud-docs.com/docs/maps-app" target="_blank" rel="noopener noreferrer">NAVER 설정 안내</a> · <a href="https://developers.google.com/maps/documentation/javascript/get-api-key" target="_blank" rel="noopener noreferrer">Google 설정 안내</a></p></details>'
+    +'<p class="note">NAVER: Web Dynamic Map과 서비스 URL을 등록하세요. Google: Maps JavaScript API·결제를 활성화하고 웹사이트/API 제한을 설정하세요. 카카오: 카카오맵 사용 설정을 켜고 JavaScript SDK 도메인에 현재 주소를 등록하세요. Client Secret은 입력하지 않습니다. 키는 이 브라우저에 저장되며 상황 JSON·복구본에 포함되지 않습니다. 인터넷과 localhost/HTTPS 주소가 필요하며 이용량에 따라 비용이 발생할 수 있습니다.</p>'
+    +'<p class="note"><a href="https://guide.ncloud-docs.com/docs/maps-app" target="_blank" rel="noopener noreferrer">NAVER 설정 안내</a> · <a href="https://developers.google.com/maps/documentation/javascript/get-api-key" target="_blank" rel="noopener noreferrer">Google 설정 안내</a> · <a href="https://apis.map.kakao.com/web/guide/" target="_blank" rel="noopener noreferrer">카카오 설정 안내</a></p></details>'
     +'<details class="settings-fold" id="onlineAreaSetup" data-fold="online-area"><summary>새 수색 범위 만들기</summary><p class="note">사진 보정 없이 시작할 때 사용합니다. 기존 사진·구역·핀은 초기화되므로, 기존 자료를 유지하려면 사진 좌표 보정 후 배경 적용을 사용하세요.</p><div class="f2">'
     +field('onlineLat','중심 위도',center.lat,'type="number" step="any" min="-84" max="84"')
     +field('onlineLon','중심 경도',center.lon,'type="number" step="any" min="-180" max="180"')+'</div>'
@@ -4450,9 +4539,9 @@ document.addEventListener('click',function(ev){
   if(!ensureEditor())return;
   if(action==='source')applyMapSource(root.querySelector('#mapSourceSelect').value,root.querySelector('#mapTypeSelect').value);
   if(action==='keys'){
-    var keys=getOnlineKeys();['naver','google'].forEach(function(k){var el=root.querySelector('#'+k+'MapKey');if(el.value.trim())keys[k]=el.value.trim();});
+    var keys=getOnlineKeys();['naver','google','kakao'].forEach(function(k){var el=root.querySelector('#'+k+'MapKey');if(el.value.trim())keys[k]=el.value.trim();});
     if(saveOnlineKeys(keys)){Object.keys(onlineHosts).forEach(destroyOnlineHost);renderAll();mapMsg('지도 키를 이 브라우저에 저장했습니다. 키를 교체했다면 화면을 새로고침한 뒤 배경을 적용하세요.','ok');
-      var draft=onlineSourceDraft;if((draft==='naver'||draft==='google')&&getOnlineKeys()[draft]){var guide=onlineSetupGuide(draft);revealOnlineSetup(draft,guide);mapMsg('키를 저장했습니다. '+guide.text.replace(/^[^ ]+ 키는 저장돼 있습니다\. /,''),'ok');}}
+      var draft=onlineSourceDraft;if(isOnlineProvider(draft)&&getOnlineKeys()[draft]){var guide=onlineSetupGuide(draft);revealOnlineSetup(draft,guide);mapMsg('키를 저장했습니다. '+guide.text.replace(/^[^ ]+ 키는 저장돼 있습니다\. /,''),'ok');}}
   }
   if(action==='forget'){
     try{localStorage.removeItem(ONLINE_KEYS_KEY);}catch(ignore){mapMsg('키를 삭제하지 못했습니다. 브라우저 사이트 설정을 확인하세요.','err');return;}
@@ -4484,7 +4573,7 @@ function selectedOfflinePack(){
 }
 function effectiveMapSource(){
   var source=S.grid.source||'image';
-  if((source==='naver'||source==='google')&&selectedOfflinePack()){
+  if(isOnlineProvider(source)&&selectedOfflinePack()){
     if(navigator.onLine===false){offlineFallback=true;offlineFallbackScope=offlineScopeKey();}
     if(offlineFallback&&offlineFallbackScope===offlineScopeKey())return 'offline';
   }
@@ -4568,7 +4657,7 @@ function offlineMapPanel(){
     +'<details><summary>지역 지도 준비 방법</summary><ol><li>인터넷이 연결된 상태에서 압축을 푼 프로그램 폴더 전체를 준비하세요.</li><li>이 프로그램을 제공받은 웹 주소 또는 안내받은 로컬 웹 주소로 엽니다. 파일을 직접 여는 화면에서는 지역 지도 미리 저장을 시작할 수 없습니다.</li><li>웹 주소로 연 화면에서 수색 범위를 입력하고 이 수색 범위 미리 저장을 누릅니다. 준비 후 인터넷을 끄고 같은 주소·브라우저에서 다시 열어 확인하세요.</li></ol>'
     +'<p class="note">주소가 바뀌면 저장 공간도 달라집니다. 현재 상황 백업과 지역 지도 파일을 각각 보관한 뒤 새 주소에서 불러오세요.</p>'
     +'<div class="row-tools"><button class="btn" type="button" data-act="export">먼저 상황 백업 저장</button><a href="docs/user-guide.html#chapter-6" target="_blank" rel="noopener">설명서의 지도 준비 방법 보기 ↗</a></div></details></div>'
-    +'<p class="note">현재 수색 범위의 일반 지도를 미리 저장합니다. 핀·칠한 구역·담당·기록을 유지하며, 통신이 끊기면 저장한 지도로 전환합니다. 오프라인 배경은 Protomaps / OpenStreetMap이며 네이버·구글·위성 지도와 다릅니다.</p>'
+    +'<p class="note">현재 수색 범위의 일반 지도를 미리 저장합니다. 핀·칠한 구역·담당·기록을 유지하며, 통신이 끊기면 저장한 지도로 전환합니다. 오프라인 배경은 Protomaps / OpenStreetMap이며 네이버·구글·카카오·위성 지도와 다릅니다.</p>'
     +'<ol class="preparation-steps"><li><b>수색 범위 확인</b><span data-offline-preparation="range"></span>'
     +'<div class="row-tools" data-offline-range-links><button class="btn" type="button" data-act="nav" data-sec="mapSourceSelect">배경 선택으로</button><button class="btn" type="button" data-act="nav" data-sec="onlineAreaSetup">새 범위 입력으로</button>'
       +((S.grid.source||'image')==='image'?'<button class="btn" type="button" data-act="nav" data-sec="photoGeoSetup">사진 좌표 보정으로</button>':'')+'</div></li>'
@@ -8973,8 +9062,8 @@ function mountFieldTools(){
   if(!quick.hasAttribute('data-map-stage')){
     quick.dataset.mapStage='';quick.innerHTML='<div class="map-stage-current"><strong data-map-stage-current></strong><button type="button" class="btn" data-stage-action="change">지도 바꾸기</button></div>'
       +'<details data-map-source-choices><summary>먼저 사용할 지도를 고르세요</summary><div class="map-stage-choices">'
-      +'<button type="button" class="btn primary" data-act="mapfile">지도·현장 사진 넣기</button><button type="button" class="btn" data-stage-action="online">온라인 지도(네이버·구글)</button><button type="button" class="btn" data-act="nav" data-sec="offlinePreparation">지역 지도 미리 저장</button><button type="button" class="btn" data-stage-action="gridonly">지도 없이 격자로 시작</button></div>'
-      +'<p class="note">사진 파일, 인터넷 지도, 미리 저장한 지역 지도 중 하나를 선택하세요. 지도가 아직 없으면 격자만으로 구역을 칠할 수 있습니다. 선택만으로 기존 자료가 바뀌지 않습니다.</p><div data-map-stage-online hidden><div class="map-stage-google"><button type="button" class="btn" data-stage-google>구글지도 연결하기</button><span class="note">구글은 키 저장 → 배경 지도에서 구글지도 → 수색 범위·배경 적용 순서로 연결합니다.</span></div></div>'
+      +'<button type="button" class="btn primary" data-act="mapfile">지도·현장 사진 넣기</button><button type="button" class="btn" data-stage-action="online">온라인 지도(네이버·구글·카카오)</button><button type="button" class="btn" data-act="nav" data-sec="offlinePreparation">지역 지도 미리 저장</button><button type="button" class="btn" data-stage-action="gridonly">지도 없이 격자로 시작</button></div>'
+      +'<p class="note">사진 파일, 인터넷 지도, 미리 저장한 지역 지도 중 하나를 선택하세요. 지도가 아직 없으면 격자만으로 구역을 칠할 수 있습니다. 선택만으로 기존 자료가 바뀌지 않습니다.</p><div data-map-stage-online hidden><div class="map-stage-google"><button type="button" class="btn" data-stage-google>구글지도 연결하기</button><button type="button" class="btn" data-stage-kakao>카카오지도 연결하기</button><span class="note">키 저장 → 배경 지도 고르기 → 수색 범위·배경 적용 순서로 안내합니다.</span></div></div>'
       +'<details data-stage-extra><summary>추가 지도 설정</summary><div class="row-tools"><button type="button" class="btn" data-field-action="paste">지도 캡처 붙여넣기</button><button type="button" class="btn" data-act="nav" data-sec="mapSourceSelect">구글·다른 지도 설정</button><button type="button" class="btn" data-field-action="tools">격자·자유 구역 설정</button></div></details></details><p data-field-hint role="status" aria-live="polite"></p>';
     quick.querySelector('[data-map-source-choices]').addEventListener('toggle',function(){if(this.isConnected&&mapStageReady())mapStageState().choices=this.open;});
   }
@@ -9278,7 +9367,7 @@ function openEventFix(eid,isFix,fromHistory,root){
 function openCoordinatePicker(){
   if(!ensureEditor())return;
   var dialog=fieldDialog('지도에서 현장 기준 좌표 선택','<p>현장 기준점에 사용할 위치를 선택합니다. 수색 지도·격자·기체·후보 위치는 바꾸지 않습니다. 숫자를 반영한 뒤 실제 현장과 대조해 좌표 확인을 완료하세요.</p>'
-    +'<div class="field-row"><label>지도 종류<select id="coordinateProvider"><option value="google">구글지도</option><option value="naver">네이버지도</option><option value="offline">현재 저장 지역 지도</option></select></label><button type="button" class="btn" id="coordinateConnect">선택 지도 연결</button></div>'
+    +'<div class="field-row"><label>지도 종류<select id="coordinateProvider"><option value="google">구글지도</option><option value="naver">네이버지도</option><option value="kakao">카카오지도</option><option value="offline">현재 저장 지역 지도</option></select></label><button type="button" class="btn" id="coordinateConnect">선택 지도 연결</button></div>'
     +'<p>온라인 지도는 기존에 설정한 지도 키를 사용하며 사용량이 발생할 수 있습니다. 새 계정·결제 설정을 만들지 않습니다. 키가 없으면 아래에 위도와 경도를 함께 붙여넣으세요.</p>'
     +'<div class="coordinate-map"><div id="coordinateCanvas"></div><div class="coordinate-capture" tabindex="0" role="button" aria-label="지도에서 위치 선택. 방향키로 이동하고 Enter로 화면 중심을 선택합니다."></div><span class="coordinate-marker" hidden>선택 위치</span></div>'
     +'<div class="field-row"><button type="button" class="btn" data-coordinate-zoom="1">지도 확대</button><button type="button" class="btn" data-coordinate-zoom="-1">지도 축소</button></div>'
@@ -9286,7 +9375,7 @@ function openCoordinatePicker(){
     +'<div class="field-row"><button type="button" class="btn primary" id="coordinateApply" disabled>이 좌표를 입력에 반영</button><button type="button" class="btn" data-field-close>취소</button></div>');
   var provider=dialog.querySelector('#coordinateProvider'),canvas=dialog.querySelector('#coordinateCanvas'),capture=dialog.querySelector('.coordinate-capture'),pair=dialog.querySelector('#coordinatePair'),apply=dialog.querySelector('#coordinateApply'),marker=dialog.querySelector('.coordinate-marker');
   var adapter=null,picked=null,request=0,drag=null;
-  var keys=getOnlineKeys();provider.value=keys.google?'google':keys.naver?'naver':selectedOfflinePack()?'offline':'google';
+  var keys=getOnlineKeys();provider.value=keys.google?'google':keys.naver?'naver':keys.kakao?'kakao':selectedOfflinePack()?'offline':'google';
   function redraw(){marker.hidden=true;if(!adapter||!picked)return;var p=adapter.project(picked);if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){marker.hidden=false;marker.style.left=p.x+'px';marker.style.top=p.y+'px';}}
   function choose(point,format){
     if(!point||!Number.isFinite(point.lat)||!Number.isFinite(point.lon)||Math.abs(point.lat)>90||Math.abs(point.lon)>180){picked=null;apply.disabled=true;marker.hidden=true;fieldStatus(dialog,'위도 -90~90, 경도 -180~180 범위의 숫자 두 개를 입력하세요.');return;}
@@ -10768,7 +10857,7 @@ function mapGridOnlyOn(){
 function mapStageReady(){return !!(S.grid.hasMap||geoOK()||mapGridOnlyOn());}
 function mapStageState(){
   var scope=[SESSION_EPOCH,stateLifecycleSeq,S.grid.generation].join('|');
-  if(mapStageView.scope!==scope)mapStageView={scope:scope,choice:S.grid.source==='naver'||S.grid.source==='google'?'online':'',choices:!mapStageReady()};
+  if(mapStageView.scope!==scope)mapStageView={scope:scope,choice:isOnlineProvider(S.grid.source)?'online':'',choices:!mapStageReady()};
   return mapStageView;
 }
 function mapStageChoose(kind,focus){
@@ -10841,6 +10930,7 @@ openMapWorkspace=function(id){mapStageToolsOpen=false;var result=stageOpenMapBas
 closeMapWorkspace=function(){var workspace=mapDialog&&mapDialog.querySelector('[data-map-workspace]');mapStageToolsOpen=false;mapStageRestoreTools(workspace);var result=stageCloseMapBase();mapStageMount();return result;};
 document.addEventListener('click',function(ev){
   if(ev.target.closest('[data-stage-google]')){openOnlineSetup('google');return;}
+  if(ev.target.closest('[data-stage-kakao]')){openOnlineSetup('kakao');return;}
   var stage=ev.target.closest('[data-stage-action]');
   if(stage){var state=mapStageState();if(stage.dataset.stageAction==='online')mapStageChoose('online',true);
     else if(stage.dataset.stageAction==='gridonly'){
