@@ -4372,10 +4372,11 @@ function isOnlineMap(){return ['naver','google','kakao','offline'].indexOf(S.gri
 function isOnlineProvider(source){return source==='naver'||source==='google'||source==='kakao';}
 function onlineSourceName(source){return {image:'지도·현장 사진',naver:'네이버지도',google:'구글지도',kakao:'카카오지도',offline:'저장한 지역 지도'}[source]||'지도·현장 사진';}
 /* 기본 지도 키(브라우저용 공개 키: 네이버 Client ID, 카카오 JavaScript 키). 네이버·카카오에 등록한 공개 사이트 주소에서만
-   인증되므로 그 주소에서만 쓴다. 이 브라우저에 따로 저장한 키가 있으면 그 키를 먼저 쓴다.
+   인증되므로 그 주소에서만 쓴다. 구글 키는 Google Cloud에서 웹사이트 제한(https://muyeongkim.github.io/*)과
+   Maps JavaScript API 제한을 걸어 둬야 한다. 이 브라우저에 따로 저장한 키가 있으면 그 키를 먼저 쓴다.
    네이버 Client Secret, 카카오 REST·Admin 키 같은 비밀 키는 절대 여기에 넣지 않는다. */
 var BUILTIN_MAP_KEYS=location.origin==='https://muyeongkim.github.io'
-  ?{naver:'vgoq1vwyc6',google:'',kakao:'5926db4c88bd9f8f97a6018e769d0b41'}
+  ?{naver:'vgoq1vwyc6',google:'AIzaSyAonmm-QVO5CxaeMznoyyO2O4xz7m__mPw',kakao:'5926db4c88bd9f8f97a6018e769d0b41'}
   :{naver:'',google:'',kakao:''};
 function getStoredOnlineKeys(){
   try{var value=JSON.parse(localStorage.getItem(ONLINE_KEYS_KEY)||'{}');return {naver:typeof value.naver==='string'?value.naver:'',google:typeof value.google==='string'?value.google:'',kakao:typeof value.kakao==='string'?value.kakao:''};}
