@@ -18,7 +18,8 @@ let passed=0;
 async function context(config={}){
   const page=await browser.newPage();
   await page.route('**/*',route=>route.abort());
-  await page.setContent('<div id="host" style="position:relative;width:640px;height:360px"><div id="map" style="width:640px;height:360px"></div></div>');
+  const [W,H]=config.mapSize||[640,360];
+  await page.setContent(`<div id="host" style="position:relative;width:${W}px;height:${H}px"><div id="map" style="width:${W}px;height:${H}px"></div></div>`);
   await page.evaluate(config=>{
     const append=document.head.appendChild.bind(document.head);
     window.requests=[];window.maps=[];window.fixture=config;
@@ -70,13 +71,14 @@ async function context(config={}){
         emit(event){for(const fn of [...(this.handlers[event]||[])])fn();}
         listenerCount(){return Object.values(this.handlers).reduce((n,list)=>n+list.length,0);}
         getCenter(){return this.center;}
-        setCenter(c){this.center=c;this.emit('center_changed');nativeTimeout(()=>this.emit('idle'),0);}
+        setCenter(c){this.center=c;this.emit('center_changed');if(!fixture.noKakaoIdle)nativeTimeout(()=>this.emit('idle'),0);}
         getLevel(){return this.level;}
         setLevel(level,options){this.level=Math.max(1,Math.min(14,level));this.levelOptions=options;this.emit('zoom_changed');}
         setZoomable(value){this.zoomable=value;}
         relayout(){this.relayouts++;}
-        getProjection(){const m=this,scale=()=>2**(20-m.level),w=()=>m.el.clientWidth/2,h=()=>m.el.clientHeight/2;return {
-          containerPointFromCoords(p){return new Point(w()+(p.getLng()-m.center.getLng())*scale(),h()+(m.center.getLat()-p.getLat())*scale());},
+        // kakaoRound: 실제 카카오처럼 화면 좌표를 정수 점으로 반올림해 돌려준다.
+        getProjection(){const m=this,scale=()=>2**(20-m.level),w=()=>m.el.clientWidth/2,h=()=>m.el.clientHeight/2,r=v=>fixture.kakaoRound?Math.round(v):v;return {
+          containerPointFromCoords(p){return new Point(r(w()+(p.getLng()-m.center.getLng())*scale()),r(h()+(m.center.getLat()-p.getLat())*scale()));},
           coordsFromContainerPoint(p){return new LatLng(m.center.getLat()-(p.y-h())/scale(),m.center.getLng()+(p.x-w())/scale());}
         };}
       }
@@ -90,7 +92,10 @@ async function context(config={}){
         window.kakao={maps:{load(cb){Object.assign(window.kakao.maps,fakeKakao());nativeTimeout(cb,0);}}};
         script.onload();return;
       }
-      const api=fakeApi(provider);if(provider==='naver')window.naver={maps:api};else window.google={maps:api};window[new URL(script.src).searchParams.get('callback')]();
+      const api=fakeApi(provider),ready=window[new URL(script.src).searchParams.get('callback')];
+      // 실제 네이버 SDK(v3.10)는 준비 신호를 먼저 부르고, 같은 실행 안에서 그 뒤에 naver.maps를 붙인다.
+      if(provider==='naver'){ready();if(!fixture.naverNever)window.naver={maps:api};return;}
+      window.google={maps:api};ready();
     };
     window.geo={north:36.01,south:35.99,east:127.02,west:126.98};
   },config);
@@ -168,6 +173,32 @@ await run('pending fit rejects on destroy and manual zoom without stale completi
 await run('fit timeout rejects and reports actionable error',async()=>{
  const p=await context({fastTimeout:true,noFitIdle:true});const r=await p.evaluate(async()=>{const l=onlineSDK.load('google','test-key');finishLoad('google');await l;const errors=[];const a=await onlineSDK.create('google',document.getElementById('map'),{geo,center:{lat:36,lon:127},zoom:18},()=>{},m=>errors.push(m));let message='';try{await a.fitBounds(geo);}catch(e){message=e.message;}return {message,errors};});assert.match(r.message,/범위 맞춤 시간/);assert.equal(r.errors.length,1);await p.close();
 });
+await run('Naver callback that runs before naver.maps exists still connects',async()=>{
+ const p=await context();const r=await p.evaluate(async()=>{const promise=onlineSDK.load('naver','test-key');finishLoad('naver');const api=await promise;return {same:api===window.naver.maps,map:typeof api.Map};});
+ assert.equal(r.same,true);assert.equal(r.map,'function');await p.close();
+});
+await run('Naver SDK that never attaches naver.maps fails with refresh message',async()=>{
+ const p=await context({naverNever:true});const r=await p.evaluate(async()=>{const t=Date.now();const promise=onlineSDK.load('naver','test-key');finishLoad('naver');let msg='';try{await promise;}catch(e){msg=e.message;}return {msg,ms:Date.now()-t};});
+ assert.match(r.msg,/SDK 준비를 확인할 수 없습니다/);assert.ok(r.ms>=2500&&r.ms<8000,'waited '+r.ms);await p.close();
+});
+for(const [label,size,area] of [['odd-sized area',[641,363],null],['very large area',[640,360],{north:45,south:25,east:140,west:115}],['tiny area',[641,361],{north:36.00001,south:35.99999,east:127.00001,west:126.99999}]]){
+ await run('Kakao fit with integer-rounded pixels and no idle finishes: '+label,async()=>{
+  const p=await context({fastTimeout:true,kakaoRound:true,noKakaoIdle:true,mapSize:size});const r=await p.evaluate(async area=>{const g=area||geo;const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const errors=[];const a=await onlineSDK.create('kakao',document.getElementById('map'),{geo:g},()=>{},m=>errors.push(m));const nw=a.project({lat:g.north,lon:g.west}),se=a.project({lat:g.south,lon:g.east});await a.fitBounds(g);await new Promise(r=>setTimeout(r,150));return {errors,level:maps[0].level,nw,se,alive:!!a.project({lat:g.north,lon:g.west})};},area);
+  assert.deepEqual(r.errors,[]);assert.equal(r.alive,true);
+  if(!area){assert.ok(r.nw.x>=24&&r.se.x<=size[0]-24&&r.nw.y>=24&&r.se.y<=size[1]-48,JSON.stringify(r));}
+  await p.close();
+ });
+}
+await run('Kakao resize keeps the centre when relayout already kept it',async()=>{
+ const p=await context({kakaoRound:true});const r=await p.evaluate(async()=>{const l=onlineSDK.load('kakao','test-key');finishLoad('kakao');await l;const el=document.getElementById('map');const a=await onlineSDK.create('kakao',el,{geo,center:{lat:36.0001234,lon:127.0004321},zoom:16},()=>{},()=>{});const c0=maps[0].center;let sets=0;const orig=maps[0].setCenter.bind(maps[0]);maps[0].setCenter=c=>{sets++;orig(c);};for(let i=0;i<5;i++)a.resize();return {sets,same:maps[0].center===c0};});
+ assert.equal(r.sets,0);assert.equal(r.same,true);await p.close();
+});
+for(const provider of ['kakao','google']){
+ await run(provider+' map hidden longer than every time limit connects once it is shown',async()=>{
+  const p=await context({fastTimeout:true});const r=await p.evaluate(async provider=>{const l=onlineSDK.load(provider,'test-key');finishLoad(provider);await l;const el=document.getElementById('map');el.style.display='none';const errors=[];let resolved=false,failed='';const promise=onlineSDK.create(provider,el,{geo},()=>{},m=>errors.push(m)).then(a=>{resolved=true;return a;},e=>{failed=e.message;});await new Promise(r=>setTimeout(r,700));const hiddenState={resolved,failed,errors:errors.slice()};el.style.display='block';const a=await promise;await new Promise(r=>setTimeout(r,150));return {hiddenState,errors,zoom:a&&a.getZoom(),point:a&&a.project({lat:36,lon:127})};},provider);
+  assert.deepEqual(r.hiddenState,{resolved:false,failed:'',errors:[]});assert.deepEqual(r.errors,[]);assert.ok(Number.isFinite(r.zoom));assert.ok(r.point&&Number.isFinite(r.point.x));await p.close();
+ });
+}
 console.log(JSON.stringify({passed,scope:'Browser contract tests with fake provider SDKs; no real API keys or remote requests.'},null,2));
 } finally {
   await browser.close();

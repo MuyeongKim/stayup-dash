@@ -3844,6 +3844,7 @@ var onlineSDK = (function () {
   var serial = 0;
   var LOAD_TIMEOUT = 20000;
   var PROJECTION_TIMEOUT = 15000;
+  var READY_WAIT = 3000;
 
   function name(provider) { return provider === 'naver' ? '네이버지도' : provider === 'kakao' ? '카카오지도' : '구글지도'; }
   function validProvider(provider) { return provider === 'naver' || provider === 'google' || provider === 'kakao'; }
@@ -3935,12 +3936,19 @@ var onlineSDK = (function () {
       }
       state.rejectLoad = function (error) { finish(error); };
       window[callbackName] = function () {
-        var api = apiFor(provider);
-        if (state.authError) return finish(state.authError);
-        if (!providerApiValid(provider, api)) {
-          return finish(asError(name(provider) + ' SDK 준비를 확인할 수 없습니다. 페이지를 새로고침한 뒤 다시 연결해 주세요.'));
-        }
-        finish(null, api);
+        // 네이버 SDK는 준비 신호(callback)를 naver.maps를 전역에 붙이기 직전에 부른다.
+        // 신호가 오면 바로 실패로 보지 않고, 지도 기능이 다 붙을 때까지 잠깐 다시 확인한다.
+        var deadline = Date.now() + READY_WAIT;
+        (function check() {
+          if (done) return;
+          if (state.authError) return finish(state.authError);
+          var api = apiFor(provider);
+          if (providerApiValid(provider, api)) return finish(null, api);
+          if (Date.now() >= deadline) {
+            return finish(asError(name(provider) + ' SDK 준비를 확인할 수 없습니다. 페이지를 새로고침한 뒤 다시 연결해 주세요.'));
+          }
+          setTimeout(check, 50);
+        })();
       };
       var url = new URL(provider === 'naver'
         ? 'https://oapi.map.naver.com/openapi/v3/maps.js'
@@ -4003,7 +4011,22 @@ var onlineSDK = (function () {
       var disposed = false, settled = false, ready = false, frame = 0, observer = null;
       var listeners = [], pendingFit = null, lastFit = null;
       var initialFitted = validPoint(options.center) && Number.isFinite(options.zoom);
-      var timer = setTimeout(function () {
+      // 지도 칸이 숨어 있는 동안(다른 탭이나 설정 화면을 보고 있을 때)은 제한 시간을 세지 않는다.
+      // 숨어 있으면 0.5초마다 보이는지만 보고, 보이게 된 순간부터 제한 시간을 처음부터 다시 센다.
+      function visibleTimeout(fn, ms) {
+        var handle = { id: 0 };
+        function arm(delay, waiting) {
+          handle.id = setTimeout(function () {
+            if (disposed) return;
+            if (!element.clientWidth || !element.clientHeight) { arm(500, true); return; }
+            if (waiting) { arm(ms, false); return; }
+            fn();
+          }, delay);
+        }
+        arm(ms, false);
+        return handle;
+      }
+      var timer = visibleTimeout(function () {
         fail(asError(name(provider) + '의 좌표 준비 시간이 초과되었습니다. 지도 영역을 펼치고 인터넷 연결과 키 설정을 확인한 뒤 다시 연결해 주세요.'));
       }, PROJECTION_TIMEOUT);
       var center = validPoint(options.center) ? options.center : {
@@ -4073,17 +4096,21 @@ var onlineSDK = (function () {
       function destroy() {
         if (disposed) return;
         disposed = true;
-        clearTimeout(timer);
+        clearTimeout(timer.id);
         cancelAnimationFrame(frame);
         state.errors.delete(fail);
         cancelFit(asError('지도 연결이 해제되어 범위 맞춤을 취소했습니다.'));
         if (observer) observer.disconnect();
-        listeners.forEach(unlisten);
+        // 인증 실패 직후의 네이버 지도처럼 SDK가 반쯤 멈춘 상태면 정리 함수가 오류를 낸다.
+        // 정리 중 오류가 나도 끝까지 정리해야 실패 안내가 화면에 나간다.
+        listeners.forEach(function (listener) { try { unlisten(listener); } catch (_) {} });
         listeners = [];
-        if (overlay) { overlay.setMap(null); overlay = null; }
+        if (overlay) { try { overlay.setMap(null); } catch (_) {} overlay = null; }
         if (map) {
-          if (provider === 'naver') map.destroy();
-          else if (!kakao) { api.event.clearInstanceListeners(map); map.unbindAll(); }
+          try {
+            if (provider === 'naver') map.destroy();
+            else if (!kakao) { api.event.clearInstanceListeners(map); map.unbindAll(); }
+          } catch (_) {}
           // 카카오 지도는 따로 없애는 기능이 없어 이벤트를 모두 떼고 화면 요소를 비운다.
         }
         projection = null;
@@ -4092,7 +4119,7 @@ var onlineSDK = (function () {
       }
       function fail(error) {
         if (disposed) return;
-        destroy();
+        try { destroy(); } catch (_) {}
         if (!settled) { settled = true; reject(error); }
         if (typeof onError === 'function') onError(error.message);
       }
@@ -4109,7 +4136,7 @@ var onlineSDK = (function () {
           if (!ready) {
             ready = true;
             settled = true;
-            clearTimeout(timer);
+            clearTimeout(timer.id);
             resolve(adapter);
             // The caller can store its resolved adapter before the first redraw.
             queueDraw();
@@ -4150,8 +4177,8 @@ var onlineSDK = (function () {
           && (z >= (kakao ? KAKAO_MAX_ZOOM : 21) || bw * 2 > w || bh * 2 > h);
       }
       function releaseFit(operation) {
-        clearTimeout(operation.timer);
-        if (operation.listener) unlisten(operation.listener);
+        if (operation.timer) clearTimeout(operation.timer.id);
+        if (operation.listener) { try { unlisten(operation.listener); } catch (_) {} }
         if (pendingFit === operation) pendingFit = null;
       }
       function cancelFit(error) {
@@ -4180,9 +4207,9 @@ var onlineSDK = (function () {
             if (!sameCamera(operation.before, camera()) || fitAlreadyMatches(operation.geo)) finishFit(operation);
           }
           operation.listener = listen('idle', onIdle);
-          operation.timer = setTimeout(function () {
+          operation.timer = visibleTimeout(function () {
             if (pendingFit !== operation) return;
-            if (fitAlreadyMatches(operation.geo)) { finishFit(operation); return; }
+            if (fitAlreadyMatches(operation.geo) || (kakao && kakaoFit(operation.geo))) { finishFit(operation); return; }
             var error = asError(name(provider) + '의 범위 맞춤 시간이 초과되었습니다. 지도 영역과 인터넷 연결을 확인하고 다시 연결해 주세요.');
             releaseFit(operation);
             rejectFit(error);
@@ -4193,8 +4220,10 @@ var onlineSDK = (function () {
               map.fitBounds(new api.LatLngBounds(new api.LatLng(geo.south, geo.west), new api.LatLng(geo.north, geo.east)),
                 { top: 24, right: 24, bottom: 48, left: 24, maxZoom: 21 });
             } else if (kakao) {
+              // 카카오는 단계와 가운데가 그 자리에서 바뀐다. 직접 계산해 옮겼으면 여기서 맞춤을 끝낸다.
+              // 실제 카카오 좌표는 정수 점으로 반올림돼 '이미 맞음' 검사가 1~2점 어긋날 수 있어서다.
               // 지도 칸이 아직 숨어 있으면 크기가 생길 때(resize) 다시 맞춘다.
-              kakaoFit(geo);
+              if (kakaoFit(geo) && pendingFit === operation) finishFit(operation);
             } else {
               map.fitBounds({ north: geo.north, south: geo.south, east: geo.east, west: geo.west },
                 { top: 24, right: 24, bottom: 48, left: 24 });
@@ -4216,10 +4245,14 @@ var onlineSDK = (function () {
         // 카카오는 칸 크기가 바뀌면 relayout을 불러야 타일을 다시 깐다.
         if (kakao) map.relayout();
         // Google resizes with its container; preserve the camera and update our layer.
-        if (oldCenter && !pendingFit) map.setCenter(oldCenter);
+        // 카카오는 가운데를 되돌려 넣을 때마다 정수 반올림으로 조금씩 밀리므로, 실제로 바뀐 경우에만 되돌린다.
+        if (oldCenter && !pendingFit) {
+          var before = position(oldCenter), after = position(map.getCenter());
+          if (!kakao || !after || Math.abs(before.lat - after.lat) > 1e-9 || Math.abs(before.lon - after.lon) > 1e-9) map.setCenter(oldCenter);
+        }
         if (kakao && pendingFit) {
           var operation = pendingFit;
-          if (kakaoFit(operation.geo) && pendingFit === operation && fitAlreadyMatches(operation.geo)) finishFit(operation);
+          if (kakaoFit(operation.geo) && pendingFit === operation) finishFit(operation);
         }
         queueDraw();
       }
