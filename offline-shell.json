@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "build": "439dc2a118f4c5adc0fc0170",
+  "build": "88e94460255c2851562727e0",
   "assets": [
     {
       "path": "stayup-dash.html",
-      "sha256": "5e20de303fb03577ce7dcd10ec913200cd33003bf71f5c88be54e50faf45e1eb"
+      "sha256": "60f7dded9eeb1549c1ed5a81d970faf5c63cf7ba6c10a8ad8c4c7cb5eb41701a"
     },
     {
       "path": "offline-map-engine.js",
