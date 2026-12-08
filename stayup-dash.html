@@ -4809,6 +4809,7 @@ function mountOnlineMap(host){
   }).catch(function(error){if(!rec.cancelled)failOnlineMap(rec,error&&error.message||'온라인 지도를 불러오지 못했습니다. 키·등록 URL·결제·인터넷 연결을 확인한 뒤 다시 시도하세요.');});
 }
 function fitOnlineMap(host){
+  if(!host)return;
   var rec=onlineHosts[host.id];if(!rec||!rec.adapter||rec.error||rec.fitting)return;
   var v=mapViewState(host),w=host.clientWidth,h=host.clientHeight;
   v.zoom=clamp(v.zoom,1,mapMaxZoom(host));
@@ -7695,6 +7696,9 @@ function bindConsole(root){
     var url = location.href.split('#')[0] + '#display';
     peer = window.open(url, PRACTICE_MODE?'stayup_practice_display':'stayup_display', 'width=1600,height=900');
     if(!peer){ alert('팝업이 차단되었습니다. 주소창의 팝업 차단을 허용해 주세요.'); return; }
+    /* 이미 열려 있던 현황 창은 주소가 같아 다시 불러오지 않는다. 앱을 새 판으로 올린 뒤에도 그 창이
+       옛 판 코드로 남으면(예: v1.8.8의 네이버지도 시간 초과) 고친 내용이 현황 화면에 반영되지 않는다. 판이 다르면 새로 불러온다. */
+    try{ if(peer.APP_VERSION && peer.APP_VERSION!==APP_VERSION) peer.location.reload(); }catch(e){}
     setTimeout(function(){
       broadcast();
       if(MAPDATA){ try{ peer.postMessage({ch:PEER_CHANNEL,type:'map',data:MAPDATA,practice:PRACTICE_MODE},PEER_ORIGIN); }catch(e){} }
@@ -11771,7 +11775,9 @@ async function boot(){
   setInterval(function(){
     /* ResizeObserver 가 놓치는 경우(숨겨진 창에서 그려진 뒤 표시됨, 배율 슬라이더 등)를
        대비한 보정. 값이 같으면 아무것도 쓰지 않는다. */
-    fitMapBox($('mapWrap')); fitMapBox($('consMap'));
+    /* 현황 창에는 입력 화면 지도 칸(consMap)이 없다. 없는 칸을 온라인 지도 맞춤에 넘기면 오류가 나서
+       아래 시계·카운트다운·드론 시간 갱신까지 멈췄다. 있는 칸만 맞추고, 지도 오류가 나도 나머지는 계속 돈다. */
+    ['mapWrap','consMap'].forEach(function(id){var h=$(id);if(!h)return;try{fitMapBox(h);}catch(error){setTimeout(function(){throw error;});}});
     refreshConsoleKpi();refreshBatteryStamps();refreshWeatherStatus();
     if(!$('board').hidden){renderHeader();renderSafety();tickDrones();renderBanner();}
     /* 손대지 않은 발생시각은 계속 현재 시각을 가리켜야 한다.
