@@ -137,6 +137,17 @@ async function uxMapPinKeyboard(){
   uxButton('[data-act="cancelpin"]');await wait(20);
   ok('지도 취소 버튼도 핀 배치 모드를 종료하고 기존 발견 핀을 보존한다',
     W.pinMode===null&&JSON.stringify(W.S.grid.pinFound)===foundBefore);
+
+  W.S.grid.layout={cx:.6,cy:.4,w:.4,h:.3,angle:90,aspect:1.5};W.commit();
+  uxButton('[data-act="pin"][data-p="last"]');await wait(20);
+  var rotated=W.document.querySelector('#consMap [data-cell="A1"]');
+  rotated.focus();rotated.click();await wait(30);
+  // 90도 회전하면 격자 행은 왼쪽으로, 열은 아래쪽으로 진행한다.
+  var x=60+20*(.5-.5/W.gridRows()),y=40-60*(.5-.5/W.gridCols());
+  ok('이동·축소·회전한 격자에서도 선택한 칸 중심에만 키보드 핀을 놓는다',
+    W.S.grid.pinLast&&Math.abs(W.S.grid.pinLast.x-x)<.06&&Math.abs(W.S.grid.pinLast.y-y)<.06
+    &&W.pinMode===null&&JSON.stringify(W.S.grid.pinFound)===foundBefore
+    &&JSON.stringify(W.S.grid.cells)===cellBefore&&W.S.events.length===eventsBefore);
 }
 
 async function uxQuickRecordAndValidation(){

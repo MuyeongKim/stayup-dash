@@ -40,6 +40,7 @@ try{
   await page.locator('[data-priority-toggle="console"]').click();
   check('빈 지시도 상세 전문·연락 정보를 열 수 있고 자료 불변',await page.locator('#consolePriorityDetails').isVisible()&&await unchanged(empty));
   await page.locator('[data-priority-toggle="console"]').click();await page.setViewportSize({width:1366,height:900});
+  await page.locator('[data-fold="mission-field"]>summary').click();
   await page.locator('[data-path="mission.title"]').fill('가상 / 수색: A*? <확인>');await page.locator('[data-path="mission.priorityOrder"]').fill('가상 구역 A1 확인 후 보고');await page.locator('[data-path="mission.priorityOrder"]').press('Tab');await page.waitForFunction(()=>!consoleIdleTimer);
   check('실제 우선 지시는 축소하지 않고 원문 표시',!await page.locator('#consolePriority').evaluate(e=>e.classList.contains('is-empty'))&&await page.locator('#consolePriority [data-priority-text]').innerText()==='가상 구역 A1 확인 후 보고');
   await page.locator('[data-path="mission.priorityOrder"]').fill('');await page.locator('[data-path="mission.priorityOrder"]').press('Tab');await page.waitForFunction(()=>!consoleIdleTimer);

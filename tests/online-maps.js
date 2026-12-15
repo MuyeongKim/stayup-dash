@@ -169,6 +169,15 @@ async function onlineMapGeometry(provider){
     &&onlineMapSignature()===before&&W.MAPDATA===image);
   if(!mounted)return;
   var host=workspaceHost(),revision=W.S.meta.revision;
+  var finder=W.document.querySelector('[data-grid-finder]');
+  W.document.querySelector('[data-grid-find="toggle"]').click();
+  finder.querySelector('input').value='C3';finder.querySelector('[data-grid-find="id"]').click();await wait(60);
+  var target=W.cellCenterById('C3'),center=mounted.adapter.getCenter();
+  ok(provider+' 격자 찾기는 지도 중심만 옮기고 수색 범위와 기록을 유지한다',
+    onlineMapNear(center.lat,target.lat,0.00001)&&onlineMapNear(center.lon,target.lon,0.00001)
+    &&finder.textContent.includes(W.fmtLatLon(target))&&onlineMapSignature()===before&&W.S.meta.revision===revision);
+  W.document.querySelector('[data-grid-find="toggle"]').click();
+  W.resetMapView(host);await wait(80);
   W.setMapView(host,{zoom:2,x:20,y:10});await wait(80);
   var pin=host.querySelector('.pin.found'),actual=pin&&pin.getBoundingClientRect();
   var expected=onlineMapScreenPoint(mock,55,55);

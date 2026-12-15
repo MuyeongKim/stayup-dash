@@ -20,7 +20,7 @@ const check=(name,pass,details)=>{results.push({name,pass:!!pass,details});conso
 const page=await context.newPage();page.setDefaultTimeout(7000);
 page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async d=>{dialogs.push(d.message());await d.accept();});
 const state=()=>page.evaluate(()=>JSON.parse(exportPayload(true)));
-async function next(expected){await page.locator('.onboarding-next .btn.primary').click();await page.waitForFunction(id=>consoleActiveSection==='sec-'+id,expected);check('다음 버튼으로 '+expected+' 입력 한 영역만 표시',await page.locator('[role="tabpanel"]:visible').count()===1&&await page.locator('#sec-'+expected).isVisible());}
+async function next(expected){await page.locator('.step-nav .btn.primary').click();await page.waitForFunction(id=>consoleActiveSection==='sec-'+id,expected);check('다음 버튼으로 '+expected+' 입력 한 영역만 표시',await page.locator('[role="tabpanel"]:visible').count()===1&&await page.locator('#sec-'+expected).isVisible());}
 async function sourceChoices(){const choices=page.locator('[data-map-source-choices]');if(!await choices.evaluate(e=>e.open))await page.locator('[data-stage-action="change"]').click();}
 try{
   await page.goto(url);await page.waitForFunction(()=>typeof S==='object'&&ownsEditorLock());
@@ -30,8 +30,15 @@ try{
   check('빈 시작 화면은 세 선택만 제공하고 입력 영역·메뉴·추가 설정은 숨김',await page.locator('[data-onboard-fold]').count()===0&&await page.locator('[role="tabpanel"]:visible').count()===0&&!await page.locator('.console-workspace-bar').isVisible());
   await page.screenshot({path:path.join(out,'start-1366.png'),scale:'css'});
   await page.locator('[data-onboard-action="new"]').click();
-  check('시작하면 첫 입력에 초점을 두고 순서 1/8 표시',await page.locator('[data-path="mission.title"]').evaluate(e=>e===document.activeElement)&&await page.locator('.onboarding-next').innerText().then(t=>t.includes('1 / 8')));
+  check('시작하면 상황명에 초점을 두고 상황명과 장소만 펼침',await page.locator('[data-path="mission.title"]').evaluate(e=>e===document.activeElement)&&await page.locator('#sec-mission [data-path]:visible').count()===2&&await page.locator('[data-path="mission.location"]').isVisible());
+  check('다음 이동과 수색 기록 바로 가기를 한 번씩 표시',await page.locator('.step-nav [data-quick-start]').isVisible()&&await page.locator('[data-sec="sec-subject"].primary:visible').count()===1);
   await page.locator('[data-path="mission.title"]').fill('가상 직원의 첫 수색');await page.locator('[data-path="mission.location"]').fill('가상 훈련 구역');
+  await page.waitForFunction(()=>!consoleIdleTimer);
+  const initial=await state();
+  await page.locator('[data-quick-start]').click();
+  check('바로 기록은 준비 안내만 닫고 입력 내용과 승인 상태를 유지',await page.locator('#sec-quick').isVisible()&&!await page.locator('#onboardingGuide').isVisible()&&isDeepStrictEqual(initial,await state()));
+  await page.locator('#tab-mission').click();
+  await page.locator('[data-onboard-action="toggle"]').click();
   await next('subject');await page.locator('[data-path="subject.name"]').fill('대상 A');
   await next('crew');await page.locator('#btnAddCrew').click();
   check('인원 추가 버튼은 충분한 높이와 새 입력 위치를 제공',await page.locator('#btnAddCrew').evaluate(e=>e.getBoundingClientRect().height>=44)&&await page.locator('[data-path="crew.0.name"]').evaluate(e=>e===document.activeElement));

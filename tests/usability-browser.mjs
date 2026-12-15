@@ -84,6 +84,7 @@ try{
   check('새 상황 시작은 상황 입력과 제목 포커스로 연결',await live.locator('#sec-mission').isVisible()&&await live.locator('[data-path="mission.title"]').evaluate(e=>e===document.activeElement));
   await live.locator('[data-path="mission.title"]').fill('실제 기록 보존 검증용 가상 상황');
   await live.locator('[data-path="mission.location"]').fill('가상 훈련 구역');
+  await live.locator('[data-fold="mission-field"]>summary').click();
   await live.locator('[data-path="mission.lat"]').fill('35.8');await live.locator('[data-path="mission.lon"]').fill('127.1');await live.locator('[data-act="confirmcoords"]').click();
   await live.locator('#tab-safety').click();
   if(!await live.locator('[data-onboard-fold="guide-readiness"]').evaluate(e=>e.open))await live.locator('[data-onboard-fold="guide-readiness"]>summary').click();

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>STAY UP 지도 · 24시간 실시간 검증</title>
+<style>
+body{font:16px system-ui;max-width:54rem;margin:auto;padding:1rem;color:#143653}
+progress{width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+iframe{position:absolute;left:-2000px;top:0;width:1440px;height:900px;border:0}
+</style>
+<h1>지도 · 24시간 연속 운용 검증</h1>
+<p>전용 로컬 주소의 연습 화면 두 개를 검사합니다. 검사 중에는 창을 닫거나 새로고침하지 마세요.</p>
+<p id="summary" role="status">시작 조건을 확인하고 있습니다.</p>
+<progress id="meter" max="1440" value="0"></progress>
+<pre id="report"></pre>
+<script>
+'use strict';
+const DAY=86400000, MINUTE=60000, PERIOD=10000, GAP=90000;
+const stats=window.__SOAK__={runId:crypto.randomUUID(),status:'starting',startedAt:0,at:0,elapsedMs:0,
+  beats:0,minutes:0,writes:0,revision:0,wallRevision:0,snapshotChecks:0,clockChecks:0,renewals:0,
+  maxGapMs:0,nodes:0,maxNodes:0,sendFailures:0,hiddenBeats:0,errors:[]};
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function check(value,reason){if(!value)throw Error(reason);}
+function record(error){
+  if(stats.errors.length<8)stats.errors.push(String(error&&error.message||error).slice(0,300));
+}
+function render(){
+  const label={starting:'시작 준비',running:'검사 중',passed:'통과',failed:'실패',blocked:'시작 중단'};
+  document.getElementById('summary').textContent=label[stats.status]+' · '+stats.minutes+' / 1,440분 검증 완료'+
+    (stats.startedAt?' · 시작 '+new Date(stats.startedAt).toLocaleString('ko-KR'):'');
+  document.getElementById('meter').value=stats.minutes;
+  document.getElementById('report').textContent=JSON.stringify(stats,null,2);
+}
+async function send(){
+  for(let attempt=0;attempt<4;attempt++){
+    try{
+      const response=await fetch('/heartbeat',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(stats),signal:AbortSignal.timeout(4000),redirect:'error'});
+      check(response.ok,'수신 응답 '+response.status);
+      return;
+    }catch(error){
+      stats.sendFailures++;
+      if(attempt===3)throw Error('상태 보고 연속 4회 실패 · '+error.message);
+      await delay(1000);
+    }
+  }
+}
+async function openFrame(display){
+  const frame=document.createElement('iframe');
+  frame.title=display?'연습 현황 화면':'연습 입력 화면';
+  const loaded=new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(Error('화면 시작 지연')),20000);
+    frame.onload=()=>{clearTimeout(timeout);resolve();};
+  });
+  frame.src='../stayup-dash.html?practice=1'+(display?'#display':'');
+  document.body.append(frame);
+  await loaded;
+  const w=frame.contentWindow;
+  check(w.PRACTICE_MODE&&w.MODE===(display?'display':'console'),'연습 화면 시작 실패');
+  w.addEventListener('error',e=>record(e.message));
+  w.addEventListener('unhandledrejection',e=>record(e.reason));
+  return w;
+}
+function watchLease(op,wall){
+  wall.addEventListener('storage',event=>{
+    if(event.key!==op.LOCKKEY)return;
+    try{
+      const old=JSON.parse(event.oldValue),next=JSON.parse(event.newValue);
+      check(old&&next&&old.id===op.TAB_ID&&next.id===old.id&&next.epoch===old.epoch,'편집권 소유자 변경');
+      check(next.expires-op.LOCK_LEASE_MS<old.expires,'편집권 갱신 지연으로 임대 만료');
+      stats.renewals++;
+    }catch(error){record(error);}
+  });
+}
+function writeMinute(op,before){
+  const i=stats.writes;
+  const id=op.cellId(Math.floor(i/12)%12,i%12);
+  const host=op.document.getElementById('consMap');
+  const box=op.document.querySelector('[data-grid-finder]');
+  if(box.hidden)op.document.querySelector('[data-grid-find="toggle"]').click();
+  box.querySelector('[data-grid-query]').value=id;
+  op.findGridCell(box,'id');
+  const hit=host.querySelector('.grid-hit');
+  check(hit&&hit.dataset.cell===id,'격자 찾기 실패 · '+id);
+  const a=host.getBoundingClientRect(),b=hit.getBoundingClientRect();
+  check(b.width>0&&b.height>0&&b.left<a.right&&b.right>a.left&&b.top<a.bottom&&b.bottom>a.top,'격자가 화면 밖에 있음 · '+id);
+  check(JSON.stringify(op.S.grid)===before,'격자 조회로 데이터 변경');
+  const prev=op.S.meta.revision;
+  op.S.mission.title='연속 운용 훈련 '+(i+1);
+  check(op.commitLight()&&op.S.meta.revision>prev,'상황 저장 실패');
+  const saved=JSON.parse(localStorage.getItem(op.KEY));
+  check(saved.meta.revision===op.S.meta.revision&&saved.mission.title===op.S.mission.title,'저장 원문 불일치');
+  stats.writes++;
+  stats.lastCell=id;
+  stats.lastWriteRevision=op.S.meta.revision;
+}
+function checkSync(op,wall){
+  const title='연속 운용 훈련 '+stats.writes;
+  check(op.S.mission.title===title&&wall.S.mission.title===title&&wall.S.meta.revision>=stats.lastWriteRevision&&
+    wall.document.getElementById('hMission').textContent==='[연습] '+title,'현황 화면 자동 동기화 실패');
+}
+function checkSnapshot(op){
+  const copies=op.getSnapshots(),last=copies[copies.length-1];
+  check(last&&last.state.meta.revision>=stats.lastWriteRevision&&last.state.mission.title===op.S.mission.title,'자동 복구본 불일치');
+  if(stats.writes>=5)check(copies.length===5,'자동 복구본 5세대 유지 실패');
+  stats.snapshotChecks++;
+}
+async function run(){
+  const op=await openFrame(false),wall=await openFrame(true);
+  watchLease(op,wall);
+  op.S.grid.rows=op.S.grid.cols=12;
+  op.S.grid.layout=op.FieldGeometry.layout({cx:.5,cy:.5,w:.6,h:.6,angle:30,aspect:1});
+  op.onboardingOpen=false;
+  check(op.commit(),'초기 격자 저장 실패');
+  op.activateConsolePanel(op.document.getElementById('consoleRoot'),'sec-grid');
+  const before=JSON.stringify(op.S.grid);
+  const start=performance.now();
+  stats.startedAt=Date.now();
+  stats.status='running';
+  let clock='',lastAt=stats.startedAt,lastMs=0;
+  while(true){
+    stats.at=Date.now();
+    stats.elapsedMs=Math.floor(performance.now()-start);
+    const gap=Math.max(stats.at-lastAt,stats.elapsedMs-lastMs);
+    stats.maxGapMs=Math.max(gap,stats.maxGapMs);
+    lastAt=stats.at;lastMs=stats.elapsedMs;
+    stats.beats++;
+    if(document.hidden)stats.hiddenBeats++;
+    check(gap<=GAP,'90초 초과 모니터링 중단');
+    check(!stats.errors.length,'화면 오류 발생');
+    check(op.ownsEditorLock()&&!wall.ownsEditorLock(),'편집권 확인 실패');
+    const currentClock=wall.document.getElementById('hClock').textContent;
+    check(/^\d\d:\d\d:\d\d$/.test(currentClock)&&currentClock!==clock,'현황 시계 갱신 실패');
+    clock=currentClock;
+    stats.clockChecks++;
+    if(stats.writes)checkSync(op,wall);
+    // Minute N starts with one write. Verify its automatic snapshot before writing N+1.
+    const minute=Math.floor(stats.elapsedMs/MINUTE);
+    check(minute<=stats.writes,'분 단위 검사 누락');
+    if(minute>stats.minutes){
+      checkSnapshot(op);
+      stats.minutes=minute;
+    }
+    if(stats.writes===minute&&minute<1440)writeMinute(op,before);
+    stats.revision=op.S.meta.revision;
+    stats.wallRevision=wall.S.meta.revision;
+    stats.nodes=op.document.querySelectorAll('*').length+wall.document.querySelectorAll('*').length;
+    stats.maxNodes=Math.max(stats.maxNodes,stats.nodes);
+    if(stats.elapsedMs>=DAY&&stats.at-stats.startedAt>=DAY){
+      check(stats.minutes===1440&&stats.writes===1440&&stats.snapshotChecks===1440&&stats.renewals>0,'검사 횟수 불일치');
+      stats.status='passed';
+    }
+    render();
+    await send();
+    if(stats.status==='passed')return;
+    // Anchor deadlines to the original monotonic clock. Never replay missed checks in a burst.
+    const now=performance.now()-start;
+    const next=(Math.floor(now/PERIOD)+1)*PERIOD;
+    await delay(Math.ceil(next-now));
+  }
+}
+async function start(){
+  check(['localhost','127.0.0.1','[::1]'].includes(location.hostname),'전용 로컬 서버가 필요합니다.');
+  await navigator.locks.request('stayup-soak',{ifAvailable:true},async lock=>{
+    check(lock&&!localStorage.length&&!(await indexedDB.databases()).length,'사용 중인 주소입니다. 새 포트가 필요합니다.');
+    try{
+      await run();
+    }catch(error){
+      record(error);
+      stats.status='failed';stats.at=Date.now();
+      if(!stats.startedAt)stats.startedAt=stats.at;
+      stats.beats++;
+      try{await send();}catch(sendError){record(sendError);}
+    }finally{
+      document.querySelectorAll('iframe').forEach(frame=>frame.remove());
+      render();
+    }
+  });
+}
+start().catch(error=>{record(error);stats.status='blocked';render();});
+</script>
+</html>

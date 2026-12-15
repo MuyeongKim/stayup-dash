@@ -20,7 +20,11 @@
   function request(req) { return new Promise(function (resolve, reject) { req.onsuccess = function () { resolve(req.result); }; req.onerror = function () { reject(req.error); }; }); }
   function transactionDone(tx) { return new Promise(function (resolve, reject) { tx.oncomplete = resolve; tx.onerror = function () { reject(tx.error || error('지도 저장에 실패했습니다.')); }; tx.onabort = function () { reject(tx.error || error('지도 저장 작업이 중단되었습니다.')); }; }); }
   function database() {
-    if (!dbPromise) dbPromise = new Promise(function (resolve, reject) {
+    if (dbPromise) return dbPromise;
+    function release() {
+      if (dbPromise === opening) { dbPromise = null; packCache.clear(); }
+    }
+    var opening = new Promise(function (resolve, reject) {
       if (!global.indexedDB) return reject(error('이 브라우저에서는 오프라인 지도를 저장할 수 없습니다.'));
       var req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = function () {
@@ -30,11 +34,20 @@
         db.createObjectStore('meta');
         req.transaction.objectStore('meta').put(0, 'epoch');
       };
-      req.onsuccess = function () { var db = req.result; db.onversionchange = function () { db.close(); dbPromise = null; }; resolve(db); };
-      req.onerror = function () { dbPromise = null; reject(req.error); };
+      req.onsuccess = function () {
+        var db = req.result;
+        // A blocked request may still succeed after its caller has retried.
+        if (dbPromise !== opening) { db.close(); return; }
+        db.onversionchange = function () { db.close(); release(); };
+        db.onclose = release;
+        resolve(db);
+      };
+      req.onerror = function () { reject(req.error); };
       req.onblocked = function () { reject(error('다른 STAY UP 창을 닫은 뒤 다시 시도해 주세요.')); };
     });
-    return dbPromise;
+    dbPromise = opening;
+    opening.catch(release);
+    return opening;
   }
   async function read(store, key) { var db = await database(); return request(db.transaction(store).objectStore(store).get(key)); }
   async function guardedWrite(epoch, stores, action) {
@@ -152,13 +165,16 @@
     var controller = new AbortController(), relay = function () { controller.abort(); };
     if (options.signal) { options.signal.addEventListener('abort', relay, { once: true }); if (options.signal.aborted) relay(); }
     active.add(controller);
-    var id = uuid(), epoch = await read('meta', 'epoch') || 0;
+    var id;
     try {
       checkSignal(controller.signal);
+      var epoch = await read('meta', 'epoch') || 0;
+      checkSignal(controller.signal);
       if ((await list()).length >= LIMITS.maxPacks) throw error('저장 지도는 최대 12개입니다. 사용하지 않는 지도를 삭제해 주세요.');
+      id = uuid();
       return await run(id, epoch, controller.signal);
     } catch (e) {
-      await remove(id).catch(function () {});
+      if (id) await remove(id).catch(function () {});
       if (controller.signal.aborted) throw cancelled();
       if (e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message))) throw error('기기 저장 공간이 부족합니다. 이전 저장 지도는 유지됩니다. 공간을 확보한 뒤 다시 시도해 주세요.');
       throw e;

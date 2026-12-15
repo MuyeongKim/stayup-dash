@@ -12,3 +12,6 @@ design/stayup-board-legibility.html
 
 # Local browser verification captures and reports
 output/playwright/
+
+# Real-time browser soak logs
+output/soak/

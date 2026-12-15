@@ -17,6 +17,12 @@ async function runAIFolder(){
     W.S.mission.title='보존할 상황';W.commit();var events=W.S.events.length;
     await W.aiFolderConnect();
     ok('폴더는 읽기 전용으로 선택하고 최초 후보 반영',options.mode==='read'&&W.S.ai.candidates.length===2&&W.S.mission.title==='보존할 상황');
+    var activeFolder=W.aiFolder.session,activeRead=W.fileMutationSeq;
+    W.fileToMap({type:'text/plain',size:10});
+    W.applyGeoFile({name:'big.kml',size:3*1024*1024});
+    W.aiReadFile({size:W.AI_MAX_BYTES+1});
+    ok('읽기 전 거부한 지도·좌표·후보 파일은 자동 연결과 진행 중인 읽기를 유지',
+      !!activeFolder&&W.aiFolder.session===activeFolder&&W.fileMutationSeq===activeRead);
     var count=W.S.events.length,revision=W.S.meta.revision;
     await W.aiFolderPoll();
     ok('반복 확인은 후보·이력·상태 버전을 늘리지 않음',W.S.events.length===count&&W.S.meta.revision===revision&&count===events+1);

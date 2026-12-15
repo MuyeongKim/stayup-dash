@@ -10,8 +10,9 @@
   로컬 HTTP 로 열어야 합니다. file:// 에서는 iframe 이 교차 출처로 취급돼
   앱 내부 함수에 접근할 수 없습니다.
 
-      python3 -m http.server 8899 --bind 127.0.0.1
-      http://127.0.0.1:8899/tests/regression.html
+  검사 도중 저장소를 초기화하므로 매번 테스트 전용 포트를 사용하세요.
+      python3 -m http.server 0 --bind 127.0.0.1
+      http://127.0.0.1:포트/tests/regression.html
 
   앱을 iframe 에 띄우고 내부 함수를 직접 호출해 검사합니다. 실제 브라우저에서
   돌아가므로 레이아웃·포인터·저장소까지 함께 확인됩니다.
@@ -42,7 +43,7 @@
 <div class="sub">앱을 iframe 으로 띄워 내부 함수를 직접 호출합니다. 로컬 HTTP 필요.</div>
 <div id="sum">준비 중…</div>
 <ol id="out"></ol>
-<iframe id="app" src="../stayup-dash.html?regression=1"></iframe>
+<iframe id="app"></iframe>
 
 <script src="review-fixes.js"></script>
 <script src="ui-ux-fixes.js"></script>
@@ -131,12 +132,14 @@ function gotoSection(id){
   var b = W.document.querySelector('.ct-nav [data-sec="'+id+'"]');
   if(b) b.click();
 }
-async function loadMap(w, h, color){
+async function loadMap(w, h, color, keepPending){
   var cv = W.document.createElement('canvas'); cv.width = w; cv.height = h;
   var cx=cv.getContext('2d');cx.fillStyle=color||'#000';cx.fillRect(0, 0, w, h);
   var blob = await new Promise(function(r){ cv.toBlob(r, 'image/png'); });
   W.fileToMap(new W.File([blob], 'm.png', {type:'image/png'}));
   await wait(2200);
+  // 기존 격자 검사는 사용자가 지도 전체에 격자를 적용한 상태에서 시작한다.
+  if(!keepPending && W.gridPending())W.document.querySelector('[data-range-all]').click();
 }
 
 async function runMobileMapPins(){
@@ -208,7 +211,20 @@ async function runMobileMapPins(){
   }
 }
 
+// reload() clears STAY UP storage. Check once, before the first app boot.
+async function requireCleanOrigin(){
+  if(!['127.0.0.1','localhost','[::1]'].includes(location.hostname)){
+    throw new Error('회귀 검사는 테스트 전용 로컬 서버에서만 실행하세요.');
+  }
+  var databases=await indexedDB.databases();
+  if(databases.some(function(db){return /^stayup[.-]/.test(db.name);}) ||
+     Object.keys(localStorage).some(function(key){return key.startsWith('stayup.');})){
+    throw new Error('이 주소에 STAY UP 저장소가 있어 검사를 중단했습니다. 새 포트 또는 별도 브라우저 프로필에서 실행하세요.');
+  }
+}
+
 async function run(){
+  await requireCleanOrigin();
   /* ---------------- 저장 · 개인정보 ---------------- */
   await reload();
   group('저장 · 개인정보');
@@ -943,7 +959,15 @@ async function run(){
   var recoveryChoices=W.recoveryCandidates(),autoChoice=recoveryChoices.filter(function(c){return c.kind==='자동';})[0];
   ok('작업 직전과 자동 복구본을 화면에서 함께 선택할 수 있다',
     recoveryChoices.length===2&&W.document.querySelectorAll('#recoveryPick option').length===2&&!!autoChoice);
+  var recoveryConfirm=W.confirm,folderSession={},beforeFileSeq=W.fileMutationSeq;
+  W.aiFolder.session=folderSession;
+  W.confirm=function(){return false;};
+  try{await W.restoreRecovery(autoChoice.key);}finally{W.confirm=recoveryConfirm;}
+  ok('복구를 취소하면 폴더 연결과 진행 중인 파일 작업을 유지한다',
+    W.aiFolder.session===folderSession&&W.fileMutationSeq===beforeFileSeq);
   await W.restoreRecovery(autoChoice.key);await wait(250);
+  ok('복구를 승인하면 기존 폴더 연결과 파일 작업을 종료한다',
+    !W.aiFolder.session&&W.fileMutationSeq>beforeFileSeq);
   ok('선택한 자동 복구본을 실제로 복구한다',W.S.mission.title==='더 최근 자동 복구본');
 
   var pointA=W.migrate(W.S),pointB=W.migrate(W.S),staleBase=Date.now()+1000;
@@ -953,7 +977,9 @@ async function run(){
   var stalePointKey=W.recoveryCandidates().filter(function(c){return c.kind==='작업 전';})[0].key;
   W.localStorage.setItem(W.RECOVERY_KEY,W.JSON.stringify({t:staleBase+1,reason:'B',state:pointB,map:null}));
   var titleBeforeStaleChoice=W.S.mission.title,alertsBeforeStaleChoice=W.__alerts.length;
+  beforeFileSeq=W.fileMutationSeq;
   await W.restoreRecovery(stalePointKey);await wait(50);
+  ok('만료된 복구본을 선택해도 진행 중인 파일 작업을 유지한다',W.fileMutationSeq===beforeFileSeq);
   ok('화면을 그린 뒤 교체된 작업 복구점을 잘못 적용하지 않는다',
     W.S.mission.title===titleBeforeStaleChoice&&W.__alerts.slice(alertsBeforeStaleChoice).some(function(m){
       return m.indexOf('더 이상 없습니다')>=0;

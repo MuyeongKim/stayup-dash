@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>STAY UP 지도 · 24시간 모의 운용</title>
+<style>
+body{font:16px system-ui;padding:1rem}pre{white-space:pre-wrap}
+iframe{position:absolute;left:-2000px;top:0;width:1440px;height:900px;border:0}
+</style>
+<h1>지도 · 24시간 모의 운용</h1>
+<p>비어 있는 로컬 테스트 주소의 연습 공간에서만 실행합니다. 1분마다 격자 찾기, 저장, 복구본 생성과 현황 화면 동기화를 검사합니다.</p>
+<pre id="progress" role="status"></pre>
+<script>
+const progress=document.getElementById('progress');
+const stats={minutes:0,renewals:0,errors:[],maxNodes:0};
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function check(value,reason){if(!value)throw Error(stats.minutes+'분 · '+reason);}
+async function openFrame(display){
+  const frame=document.createElement('iframe');
+  const loaded=new Promise(resolve=>frame.onload=resolve);
+  frame.src='../stayup-dash.html?practice=1'+(display?'#display':'');
+  document.body.append(frame);
+  const w=frame.contentWindow;
+  await loaded;
+  check(w.PRACTICE_MODE && w.MODE===(display?'display':'console'),'연습 화면 시작 실패');
+  w.addEventListener('error',e=>stats.errors.push(String(e.message)));
+  w.addEventListener('unhandledrejection',e=>stats.errors.push(String(e.reason)));
+  return w;
+}
+async function run(){
+  check(['localhost','127.0.0.1','[::1]'].includes(location.hostname),'로컬 서버가 필요합니다.');
+  check(!localStorage.length&&!(await indexedDB.databases()).length,'새 포트에서 시작하세요.');
+  const op=await openFrame(false),wall=await openFrame(true);
+  check(op.ownsEditorLock()&&!wall.ownsEditorLock(),'편집권 확인 실패');
+  const start=Date.now();
+  let now=start;
+  for(const w of [op,wall]){
+    w.Date=class extends w.Date{
+      constructor(...args){super(...(args.length?args:[now]));}
+      static now(){return now;}
+    };
+  }
+  op.S.grid.rows=op.S.grid.cols=12;
+  op.S.grid.layout=op.FieldGeometry.layout({cx:.5,cy:.5,w:.6,h:.6,angle:30,aspect:1});
+  op.onboardingOpen=false;
+  op.commit();
+  op.activateConsolePanel(op.document.querySelector('#consoleRoot'),'sec-grid');
+  const before=JSON.stringify(op.S.grid),rev=op.S.meta.revision;
+  let previousClock='';
+  for(let i=1;i<=1440;i++){
+    // Advance only the app clocks. Exercise lease renewal at its regular cadence.
+    for(let tick=0;tick<12;tick++){
+      now+=5000;
+      check(op.refreshEditorLock(),'편집권 갱신 실패');
+      stats.renewals++;
+    }
+    const id=op.cellId(Math.floor((i-1)/12)%12,(i-1)%12);
+    const host=op.document.getElementById('consMap');
+    const box=op.document.querySelector('[data-grid-finder]');
+    if(box.hidden)op.document.querySelector('[data-grid-find="toggle"]').click();
+    box.querySelector('input').value=id;
+    op.findGridCell(box,'id');
+    const hit=host.querySelector('.grid-hit');
+    check(hit&&hit.dataset.cell===id,'격자 찾기 '+id);
+    const a=host.getBoundingClientRect(),b=hit.getBoundingClientRect();
+    check(b.width>0&&b.left<a.right&&b.right>a.left&&b.top<a.bottom&&b.bottom>a.top,'범위 밖 '+id);
+    check(JSON.stringify(op.S.grid)===before,'조회로 격자 데이터 변경');
+    op.S.mission.title='훈련 '+i;
+    check(op.commitLight()&&op.createSnapshot('자동'),'상황·복구본 저장 실패');
+    wall.pollStore();
+    wall.renderHeader();
+    const clock=wall.document.querySelector('.hdr-clock .clock').textContent;
+    check(clock&&clock!==previousClock,'시계 갱신 실패');
+    previousClock=clock;
+    check(wall.S.meta.revision===rev+i&&wall.S.mission.title===op.S.mission.title,'현황 화면 동기화 실패');
+    check(!stats.errors.length,stats.errors[0]);
+    stats.minutes=i;
+    if(i%10===0){
+      const nodes=op.document.querySelectorAll('*').length+wall.document.querySelectorAll('*').length;
+      stats.maxNodes=Math.max(stats.maxNodes,nodes);
+      stats.nodes=nodes;
+      const copies=op.getSnapshots();
+      check(copies.length===5&&copies[4].state.meta.revision===rev+i,'복구본 5세대 불일치');
+      progress.textContent=JSON.stringify(stats,null,2);
+      await wait(5);
+    }
+  }
+  stats.elapsedMs=Date.now()-start;
+}
+run().then(()=>{stats.pass=true;},e=>{stats.pass=false;stats.failure=String(e.stack||e);}).finally(()=>{
+  document.querySelectorAll('iframe').forEach(frame=>frame.remove());
+  window.__LONGRUN__=stats;
+  progress.textContent=JSON.stringify(stats,null,2);
+});
+</script>
+</html>

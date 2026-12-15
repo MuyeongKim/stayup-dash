@@ -23,3 +23,22 @@ for(let row=0;row<5;row++)for(let col=0;col<6;col++){
  assert.equal(g.contains(cell,center),true);
 }
 console.log('격자 회전·좌표 왕복과 자유 구역 유효성 검사 통과');
+for(const angle of [0,31,-57,90,180]){
+ const original=g.layout({...layout,w:.35,h:.25,angle});
+ const corners=g.corners(original,0,0,1,1);
+ for(let i=0;i<4;i++){
+   for(const [dx,dy] of [[.02,.04],[-1,1],[1,-1],[1,1],[-1,-1]]){
+     const result=g.layout(g.adjust(original,i,dx,dy));
+     const opposite=(i+2)%4,anchor=g.corners(result,0,0,1,1)[opposite];
+     assert.equal(result.angle,angle);
+     assert.ok(Math.hypot(anchor.x-corners[opposite].x,anchor.y-corners[opposite].y)<1e-8);
+   }
+ }
+ const moved=g.layout(g.adjust(original,4,1,-1));
+ assert.equal(moved.w,original.w);
+ assert.equal(moved.h,original.h);
+ assert.equal(moved.angle,original.angle);
+ const bounds=g.bounds(g.corners(moved,0,0,1,1));
+ assert.ok(Math.abs(bounds.top)<1e-8&&Math.abs(bounds.right-1)<1e-8);
+}
+console.log('격자 이동·회전된 모서리 조정과 지도 경계 검사 통과');
