@@ -1102,6 +1102,15 @@ summary:focus-visible{outline:3px solid #7DD3FC;outline-offset:2px}
 .map-fill input{width:130px;min-width:0}
 .map-position{font-size:12px;line-height:1.45;color:var(--muted);padding:5px 0;overflow-wrap:anywhere;flex:0 0 auto}
 .equipment-tools{padding:10px 12px;margin:8px 0;border:1px solid var(--border2);border-radius:6px;background:var(--surface2);font:14px/1.5 system-ui,sans-serif}
+[data-equipment-kind]:enabled{cursor:grab;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+[data-equipment-kind]:active{cursor:grabbing}
+[data-equipment-kind] .palette-handle{display:inline-flex;align-items:center;justify-content:center;touch-action:none;width:44px;height:44px;margin:-5px -8px;flex:none}
+[data-equipment-kind] .palette-handle svg{pointer-events:none}
+.map-tool-panel.palette-away{opacity:0;pointer-events:none}
+.palette-ghost{position:fixed;z-index:10000;pointer-events:none;transform:translate(-50%,-100%);display:flex;align-items:center;gap:5px;padding:5px 9px;margin-top:-10px;border:2px solid white;border-radius:12px;background:#475569;color:white;font:700 14px system-ui;white-space:nowrap;box-shadow:0 2px 8px #0004}
+.palette-ghost:after{content:"";position:absolute;top:calc(100% + 12px);left:50%;transform:translate(-50%,-50%);width:10px;height:10px;background:inherit;border:2px solid white;border-radius:50%;box-shadow:0 1px 4px #0006}
+.palette-ghost.ready{background:#006854}
+#consMap.palette-target{outline:3px solid #00856d;outline-offset:-3px}
 .equipment-palette,.equipment-list{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .equipment-tools .btn{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .equipment-tools .note{margin:6px 0;font-size:12px}
@@ -10610,6 +10619,7 @@ function equipmentDragHandle(type,ev){
   if(type!=='pointerup'||!d.moved)return;
   equipmentDragClick={until:Date.now()+400,x:ev.clientX,y:ev.clientY};
   var items=S.grid.equipment||[],old=items.find(function(p){return p.id===d.id;});
+  d.pt=host&&getMapPoint(host,ev.clientX,ev.clientY);
   if(!d.pt||!old||d.scope!==equipmentScope()||!equipmentAllowed()){equipmentRenderAll();if(!d.pt)mapMsg('지도 범위 밖이라 옮기지 않았습니다.','warn');return;}
   var moved=Object.assign({},old,{x:+d.pt.x.toFixed(5),y:+d.pt.y.toFixed(5),updatedAt:Date.now()});
   if(equipmentApply(items.map(function(p){return p.id===old.id?moved:p;}))){mapMsg(equipmentName(moved)+' 위치를 옮겼습니다 · 수동 표시','ok');var m=$('consMap').querySelector('[data-equipment-id="'+moved.id+'"]');if(m)m.focus({preventScroll:true});}
@@ -10731,14 +10741,104 @@ function equipmentSelectMarker(marker){
     };
   });
 }
-function equipmentDialog(kind,id){
+// Palette drags stay separate from map gestures until a valid release.
+function equipmentSuggestedName(kind){
+  var names=new Set((S.grid.equipment||[]).map(equipmentName)),n=1;
+  while(names.has(EQUIPMENT_TYPES[kind]+' '+n))n++;
+  return EQUIPMENT_TYPES[kind]+' '+n;
+}
+function equipmentDrop(item,original,pt){
+  if(!equipmentAllowed()||equipmentDraft)return false;
+  setMapEditMode('view');
+  equipmentDraft={item:item,original:original?JSON.stringify(original):'',scope:equipmentScope()};
+  if(equipmentPlace(pt.x,pt.y))return true;
+  equipmentCancel();
+  return false;
+}
+(function(){
+  var drag=null;
+  function clear(){
+    if(!drag)return;
+    var d=drag;drag=null;
+    if(d.ghost)d.ghost.remove();
+    if(d.panel)d.panel.classList.remove('palette-away');
+    d.host.classList.remove('palette-target');
+    if(d.button.hasPointerCapture(d.id))d.button.releasePointerCapture(d.id);
+  }
+  function target(d,e){
+    var el=document.elementFromPoint(e.clientX,e.clientY);
+    if(!el||!d.host.contains(el)||el.closest('.online-status,.equipment-placing,.field-editbar,.line-editbar'))return null;
+    return getMapPoint(d.host,e.clientX,e.clientY);
+  }
+  window.addEventListener('pointerdown',function(e){
+    var button=e.target.closest('[data-equipment-kind]');
+    if(!button||button.disabled||e.button!==0||!e.isPrimary||drag)return;
+    if(e.pointerType==='touch'&&!e.target.closest('.palette-handle'))return;
+    var host=$('consMap');if(!host)return;
+    drag={button:button,host:host,id:e.pointerId,kind:button.dataset.equipmentKind,
+      x:e.clientX,y:e.clientY,scope:equipmentScope(),panel:button.closest('[data-map-tools-panel]')};
+    if(e.isTrusted)button.setPointerCapture(e.pointerId);
+  },true);
+  window.addEventListener('pointermove',function(e){
+    var d=drag;
+    if(!d||e.pointerId!==d.id)return;
+    if(!d.ghost){
+      if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<8)return;
+      if(!d.button.isConnected||d.scope!==equipmentScope()){clear();return;}
+      if(d.panel)d.panel.classList.add('palette-away');
+      else{
+        var root=d.host.closest('#consoleRoot,#drawerIn'),bar=consoleStickyEl(root);
+        var top=bar?bar.getBoundingClientRect().bottom:0;
+        if(d.host.getBoundingClientRect().top<top)focusFieldMap();
+      }
+      d.ghost=document.createElement('div');
+      d.ghost.className='palette-ghost';
+      d.ghost.setAttribute('aria-hidden','true');
+      d.ghost.innerHTML=equipmentIcon(d.kind)+'<span>'+esc(EQUIPMENT_TYPES[d.kind])+'</span>';
+      (d.button.closest('dialog')||document.body).appendChild(d.ghost);
+    }
+    e.preventDefault();e.stopImmediatePropagation();
+    var valid=!!target(d,e);
+    d.host.classList.toggle('palette-target',valid);
+    d.ghost.classList.toggle('ready',valid);
+    d.ghost.style.left=e.clientX+'px';d.ghost.style.top=e.clientY+'px';
+  },true);
+  window.addEventListener('pointerup',function(e){
+    var d=drag;
+    if(!d||e.pointerId!==d.id)return;
+    if(!d.ghost){clear();return;}
+    e.preventDefault();e.stopImmediatePropagation();
+    var pt=target(d,e);
+    clear();
+    equipmentPlacementClick={until:Date.now()+900,x:e.clientX,y:e.clientY};
+    if(!pt||!d.host.isConnected||d.scope!==equipmentScope()){mapMsg('표식을 놓지 않았습니다. 지도 안에서 놓아 주세요.','warn');return;}
+    if(equipmentDraft||fieldEdit||lineDraft||circleDraft||pinMode||painting||mapGesture||
+       window.stayMeasure&&stayMeasure.active()||window.stayTimeline&&stayTimeline.active()){
+      mapMsg('진행 중인 지도 작업을 마치거나 취소한 뒤 표식을 놓아 주세요.','warn');return;
+    }
+    if(d.panel)mapStagePanelClose(false);
+    if(d.kind==='drone'){equipmentDialog('drone',null,pt);return;}
+    equipmentDrop({id:uid(),kind:d.kind,name:equipmentSuggestedName(d.kind),droneId:'',positionRole:'team'},null,pt);
+  },true);
+  ['pointercancel','lostpointercapture'].forEach(function(type){
+    window.addEventListener(type,function(e){if(drag&&e.pointerId===drag.id)clear();},true);
+  });
+  window.addEventListener('blur',clear);
+  window.addEventListener('keydown',function(e){
+    if(drag&&e.key==='Escape'){
+      e.preventDefault();e.stopImmediatePropagation();
+      equipmentPlacementClick={until:Date.now()+2000,cancelled:true};clear();
+    }
+  },true);
+})();
+function equipmentDialog(kind,id,dropPoint){
   var existing=id&&(S.grid.equipment||[]).find(function(p){return p.id===id;});
   if(!existing&&!equipmentAllowed())return;
   if(existing)kind=existing.kind;
   if(!Object.prototype.hasOwnProperty.call(EQUIPMENT_TYPES,kind))return;
   var editable=ownsEditorLock(),scope=equipmentScope(),original=existing?JSON.stringify(existing):'',isDrone=kind==='drone';
-  var suggested=existing?existing.name:EQUIPMENT_TYPES[kind]+' '+((S.grid.equipment||[]).filter(function(p){return p.kind===kind;}).length+1);
-  var html='<p>'+(existing?'지도에 수동으로 표시한 위치입니다.':'이름을 확인한 뒤 지도에서 배치할 곳을 누르세요.')+'</p>'
+  var suggested=existing?existing.name:equipmentSuggestedName(kind);
+  var html='<p>'+(existing?'지도에 수동으로 표시한 위치입니다.':dropPoint?'끌어 놓은 위치에 표시할 기체를 선택하세요.':'이름을 확인한 뒤 지도에서 배치할 곳을 누르세요.')+'</p>'
     +'<label class="f"><span>장비 이름</span><input id="equipmentName" maxlength="80" value="'+esc(suggested)+'"'+(!editable||isDrone?' readonly':'')+'></label>';
   if(isDrone){
     html+='<label class="f"><span>등록된 드론</span><select id="equipmentDrone"'+(!editable?' disabled':'')+'><option value="">기체를 선택하세요</option>';
@@ -10777,7 +10877,13 @@ function equipmentDialog(kind,id){
     if(drone&&!item.droneId){fieldStatus(dialog,'등록된 드론을 선택하세요.');return;}
     var duplicate=item.droneId&&(S.grid.equipment||[]).find(function(p){return p.id!==item.id&&p.droneId===item.droneId&&p.positionRole===item.positionRole;});
     if(duplicate&&existing){fieldStatus(dialog,'같은 기체의 같은 위치 종류가 이미 배치돼 있습니다. 해당 표식을 선택하세요.');return;}
+    if(duplicate&&dropPoint&&!confirm('이미 배치된 기체입니다. 기존 표식을 끌어 놓은 위치로 옮길까요?'))return;
     if(duplicate){item.id=duplicate.id;current=duplicate;}
+    if(dropPoint){
+      if(equipmentDrop(item,current,dropPoint))dialog.close();
+      else fieldStatus(dialog,'배치하지 못했습니다. 지도 상태와 표식 수를 확인하세요.');
+      return;
+    }
     if(action==='save'){
       item.updatedAt=Date.now();if(equipmentApply(S.grid.equipment.map(function(p){return p.id===item.id?item:p;}))){dialog.close();mapMsg('장비 표시 정보를 저장했습니다.','ok');}else fieldStatus(dialog,'저장 실패 · 입력은 유지했습니다.');
     }else if(equipmentBegin(item,current)){dialog.close();setTimeout(function(){if(equipmentDraft){focusFieldMap();var cell=$('consMap').querySelector('.gcell[tabindex="0"]');if(cell)cell.focus({preventScroll:true});}},0);if(duplicate)mapMsg('이미 배치된 기체입니다. 지도에서 새 위치를 누르면 기존 표식을 옮깁니다.','ok');}
@@ -10786,7 +10892,7 @@ function equipmentDialog(kind,id){
 function equipmentMount(){
   var workspace=$('consMapWorkspace'),host=$('consMap');if(!workspace||!host)return;
   var panel=workspace.querySelector('[data-equipment-tools]');
-  if(!panel){panel=document.createElement('details');panel.className='equipment-tools';panel.dataset.equipmentTools='';panel.open=true;panel.innerHTML='<summary data-equipment-heading>지도 표시·그리기</summary><div class="equipment-body"><div class="draw-group" data-draw-group="marks"><b class="draw-group-h">표식 놓기</b><div class="equipment-palette">'+Object.keys(EQUIPMENT_TYPES).map(function(kind){return '<button type="button" class="btn" data-group="'+EQUIPMENT_GROUP[kind]+'" data-equipment-kind="'+kind+'">'+equipmentIcon(kind)+'<span>'+EQUIPMENT_TYPES[kind]+'</span></button>';}).join('')+'</div></div><p class="note">종류 선택 → 지도에서 위치 선택 · 놓은 표식은 끌어서 옮깁니다 · 수동 표시이며 실시간 위치가 아닙니다.</p><details><summary data-equipment-summary></summary><div class="equipment-list"></div></details></div>';host.after(panel);}
+  if(!panel){panel=document.createElement('details');panel.className='equipment-tools';panel.dataset.equipmentTools='';panel.open=true;panel.innerHTML='<summary data-equipment-heading>지도 표시·그리기</summary><div class="equipment-body"><div class="draw-group" data-draw-group="marks"><b class="draw-group-h">표식 · 지도로 끌어 놓기</b><div class="equipment-palette">'+Object.keys(EQUIPMENT_TYPES).map(function(kind){return '<button type="button" class="btn" data-group="'+EQUIPMENT_GROUP[kind]+'" data-equipment-kind="'+kind+'"><span class="palette-handle">'+equipmentIcon(kind)+'</span><span>'+EQUIPMENT_TYPES[kind]+'</span></button>';}).join('')+'</div></div><p class="note">아이콘을 지도로 끌어 놓으세요. 이름을 누르면 배치 전에 이름을 정할 수 있습니다. 위치는 수동으로 표시됩니다.</p><details><summary data-equipment-summary></summary><div class="equipment-list"></div></details></div>';host.after(panel);}
   panel.querySelectorAll('[data-equipment-kind]').forEach(function(b){b.disabled=!ownsEditorLock();});
   var items=S.grid.equipment||[];panel.querySelector('[data-equipment-summary]').textContent='놓은 표식 '+items.length+'개 · 목록에서 찾기';
   panel.querySelector('[data-equipment-heading]').textContent='지도 표시·그리기 · 표식 '+items.length+'개 · 선 '+(S.grid.lines||[]).length+'개';
@@ -10874,7 +10980,7 @@ document.addEventListener('pointerdown',function(){equipmentPlacementClick=null;
 document.addEventListener('click',function(ev){
   var placed=equipmentPlacementClick;if(!placed)return;
   equipmentPlacementClick=null;
-  if(ev.detail>0&&Date.now()<=placed.until&&Math.hypot(ev.clientX-placed.x,ev.clientY-placed.y)<=16){ev.preventDefault();ev.stopImmediatePropagation();}
+  if(ev.detail>0&&Date.now()<=placed.until&&(placed.cancelled||Math.hypot(ev.clientX-placed.x,ev.clientY-placed.y)<=16)){ev.preventDefault();ev.stopImmediatePropagation();}
 },true);
 ['pointerdown','pointermove','pointerup','pointercancel'].forEach(function(type){document.addEventListener(type,function(ev){
   if(ev.target.closest('.equipment-placing')){ev.stopImmediatePropagation();return;}

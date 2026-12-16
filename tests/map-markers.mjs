@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const source=readFileSync(new URL('../stayup-dash.html',import.meta.url),'utf8');
-const logic=source.slice(source.indexOf('function equipmentClusters('),source.indexOf('function equipmentDialog('));
+const logic=source.slice(source.indexOf('function equipmentClusters('),source.indexOf('function equipmentSuggestedName('));
 
 test('겹친 표식은 연속된 아이콘까지 한 그룹으로 표시하고 원본 위치를 보존한다',()=>{
   const api={};vm.runInNewContext(logic,api);

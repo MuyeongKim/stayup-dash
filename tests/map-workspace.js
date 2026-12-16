@@ -351,4 +351,24 @@ async function mapRangeAndHistory(){
   });
   click('.field-editbar [data-field-action="layout-apply"]');
   ok('직접 그린 범위에만 4행 7열을 적용한다',!W.gridPending()&&W.S.grid.layout&&workspaceNear(W.S.grid.layout.w,.6,.01)&&workspaceHost().querySelectorAll('.gcell').length===28);
+  W.focusFieldMap();
+  var signature=workspaceSignature(),rev=W.S.meta.revision,initial=W.S.grid.equipment.length;
+  function paletteDrop(finish,x,y){
+    var button=doc.querySelector('[data-equipment-kind="clue"] .palette-handle');
+    function pointer(type,point){
+      button.dispatchEvent(new W.PointerEvent(type,{bubbles:true,cancelable:true,isPrimary:true,
+        pointerType:'touch',pointerId:29,button:0,clientX:point.x,clientY:point.y}));
+    }
+    pointer('pointerdown',{x:20,y:20});
+    pointer('pointermove',workspacePoint(50,50));
+    pointer(finish,workspacePoint(x,y));
+  }
+  paletteDrop('pointercancel',50,50);
+  paletteDrop('pointerup',-10,-10);
+  ok('표식 끌기 취소와 지도 밖 놓기는 기록을 바꾸지 않는다',W.S.meta.revision===rev&&!doc.querySelector('.palette-ghost')&&!W.equipmentDraft);
+  paletteDrop('pointerup',51,52);
+  var marker=W.S.grid.equipment[initial];
+  ok('목록에서 끌어 놓은 표식 하나를 놓은 위치에 저장한다',W.S.grid.equipment.length===initial+1&&marker.kind==='clue'&&workspaceNear(marker.x,51,.6)&&workspaceNear(marker.y,52,.6));
+  ok('표식 배치 후 격자와 핀 및 활동 기록이 유지된다',signature===workspaceSignature()&&!W.equipmentDraft&&!doc.querySelector('.palette-ghost'));
+
 }
