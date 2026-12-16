@@ -1698,7 +1698,43 @@ html{scrollbar-color:var(--control-border) transparent}
  .map-dialog .map-tool-panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:35dvh}
  .map-dialog .map-position{font-size:11px;line-height:1.35;padding:3px 0}
 }
+/* 세로 화면에서는 경보를 위에 남기고 한 손으로 쓰는 조작을 아래에 모은다. */
+@media(max-width:600px) and (min-height:540px){
+ .map-dialog[open]{gap:5px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ .map-dialog .map-dialog-head{order:2}
+ .map-dialog .map-dialog-head h2{display:none}
+ .map-dialog .map-dialog-head .btn{flex:1;min-height:52px;font-size:16px}
+ .map-dialog .map-view-controls{order:1;display:grid;grid-template-columns:1fr auto 1fr 1.5fr;gap:6px;height:52px}
+ .map-dialog .map-view-controls .btn{height:100%;min-width:0;padding:4px;font-size:15px}
+ .map-dialog .map-tool-panel{bottom:56px;max-height:min(42dvh,calc(100% - 56px))}
+ .map-dialog .cons-map,.map-dialog .mapwrap{min-height:0}
+}
 /* MAP_STAGE_LAYOUT_STYLES_END */
+/* 현장 모드는 입력 지도에만 적용한다. 주야간 테마와 상태별 색상은 그대로 둔다. */
+#consMapWorkspace [data-map-field]{min-height:44px;font-size:14px}
+.map-field [data-theme="light"] #consMapWorkspace{
+  --text:#08121d;--muted:#213546;--muted2:#26394b;--control-border:#203449;--border2:#65798a;--surface2:#fff;
+}
+.map-field [data-theme="dark"] #consMapWorkspace{
+  --text:#f3f7fb;--muted:#d2ddea;--muted2:#c6d4e2;--control-border:#a6bed5;--border2:#788da3;
+}
+.map-field #consMapWorkspace :is(.btn,select,textarea,input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),summary,.chkline){
+  min-height:52px!important;font-size:16px!important;line-height:1.4;
+}
+.map-field #consMapWorkspace .btn{
+  min-width:min(52px,100%);max-width:100%;white-space:normal;overflow-wrap:anywhere;border-width:2px;
+}
+.map-field #consMapWorkspace summary{padding-block:14px;cursor:pointer}
+.map-field #consMapWorkspace :is(.map-tools-row,.equipment-palette,.plan-draw-editor){gap:8px}
+.map-field #consMapWorkspace :is(.note,.map-zoom,.map-mode,[data-plan-header]){font-size:15px;font-weight:650}
+.map-field #consMapWorkspace :is(.plan-grip,.equipment-marker[data-group]){width:52px;height:52px}
+.map-field #consMapWorkspace .plan-layer text{font-size:15px;stroke-width:4px}
+.map-field #consMapWorkspace [data-map-field]{background:var(--text);color:var(--surface);border-color:var(--text)}
+.map-field #consMapWorkspace [data-map-field]::before{content:'✓ ';font-weight:900}
+@media(max-width:600px){
+  .map-field #consMapWorkspace.plan-live .map-tools [data-map-action=expand]::after{content:none}
+  .map-field #consMapWorkspace .map-view-controls .btn{padding-inline:5px}
+}
 </style>
 <style>
 /* 주간 입력 화면: 기존 탭 구조·경보 의미를 유지하고 면과 글자의 밝기를 분리한다. */
@@ -2159,11 +2195,12 @@ button.plan-chip{min-height:32px;cursor:pointer}
 .audit-rows small{display:block;font-weight:400}
 .audit-layer{pointer-events:none;z-index:6}
 
-.map-lab [data-tools-fold]{display:none}
+.map-lab:has([data-tools-fold][aria-expanded=false]) #labToolbar,
+.plan-live .map-lab:has([data-tools-fold][aria-expanded=false]) [data-plan-summary],
+.map-lab:has([data-replaying]) .lab-toolbar{display:none}
+#labToolbar{margin-top:6px}
+[data-plan-prompt]{grid-column:1/-1}
 @media(max-width:600px){
-  .plan-live .map-lab [data-tools-fold]{display:block;width:100%}
-  .plan-live .map-lab [data-tools-fold][aria-expanded=false] ~ :is(.lab-toolbar,[data-plan-summary]){display:none}
-  .plan-live .map-lab [data-tools-fold][aria-expanded=true]{margin-bottom:6px}
   .plan-live [data-plan-header]{font-size:12px}
   .plan-live .map-tools [data-map-action=view]{display:none}
   .plan-live .map-tools [data-map-action=expand]{font-size:0}
@@ -2173,7 +2210,6 @@ button.plan-chip{min-height:32px;cursor:pointer}
   .plan-live .map-tools .btn{padding:5px 6px}
   .plan-live .map-tools details{margin:0}
   .plan-live .map-tools .map-options>summary{padding:3px}
-  .plan-live .map-lab:has([data-replaying]) [data-tools-fold]{display:none}
 }
 .map-lab [hidden]{display:none!important}
 .plan-layer text{font:700 13px system-ui;paint-order:stroke;stroke:var(--surface);stroke-width:3px;fill:var(--text);pointer-events:none}
@@ -2199,7 +2235,9 @@ button.plan-chip{min-height:32px;cursor:pointer}
 .map-lab .btn[aria-expanded=true]{background:var(--tab-selected);color:var(--tab-on-selected);box-shadow:inset 0 -3px #1687bd}
 [data-map-lab]{margin-top:6px;background:var(--surface2);padding:12px;border:1px solid var(--border2);border-radius:8px;overflow-wrap:anywhere}
 @media(max-width:600px){
-  .lab-row{display:grid;grid-template-columns:1fr 1fr}
+  .lab-row,.sector-setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sector-setup :is(strong,details[open]){grid-column:1/-1}
+  .sector-setup summary{padding:9px 6px;min-height:44px}
   .lab-row [data-range-draw]:not(.primary){grid-column:1/-1}
   .lab-row [data-map-audit],.lab-row [data-map-edits]:not(:empty){grid-column:1/-1}
   .grid2>#consMapWorkspace.plan-live>.cons-map{height:min(60vh,560px)}
@@ -2363,6 +2401,22 @@ var EPOCHKEY = STORAGE_PREFIX+'epoch.v1';
 var PURGE_LOCKKEY = STORAGE_PREFIX+'purge.v1';
 var MAP_PREFIX = STORAGE_PREFIX+'map.v2.';
 var VIEW_KEY = PRACTICE_MODE ? 'stayup.practice.view.v1' : 'stayup.view.v1';
+var MAP_FIELD_KEY=VIEW_KEY+'.mapField';
+function applyMapField(enabled){
+  document.body.classList.toggle('map-field',enabled);
+  var button=document.querySelector('[data-map-field]');
+  if(button)button.setAttribute('aria-pressed',String(enabled));
+}
+window.addEventListener('storage',function(ev){
+  if(ev.key===MAP_FIELD_KEY)applyMapField(ev.newValue==='1');
+});
+document.addEventListener('click',function(ev){
+  if(!ev.target.closest('[data-map-field]'))return;
+  var enabled=!document.body.classList.contains('map-field');
+  applyMapField(enabled);
+  try{localStorage.setItem(MAP_FIELD_KEY,enabled?'1':'0');}
+  catch(e){mapMsg('현장 모드 변경은 이번 창에만 적용됩니다.','warn');}
+});
 var viewPreferences={consoleTheme:'light',displayTheme:'light'};
 try{var savedView=JSON.parse(localStorage.getItem(VIEW_KEY)||'null');if(savedView)['consoleTheme','displayTheme'].forEach(function(k){if(['light','dark'].includes(savedView[k]))viewPreferences[k]=savedView[k];});}catch(e){}
 var onboardingOpen=false;
@@ -5414,6 +5468,9 @@ function planMount(lab){
     if(busy)tools.open=false;
   }else if(drawing.parentElement===tools)tools.before(drawing);
   PlanDraw.mount(drawing);
+  // 첫 분할은 섹터 생성 방식에, 이후의 분할은 경계 편집에 둔다.
+  var manual=setup.querySelector('[data-plan-manual] div');
+  manual.replaceChildren(...(!active&&defined&&pending?drawing.querySelectorAll('[data-plan-draw="cut"],[data-plan-draw="path"]'):[]));
   var key=JSON.stringify([S.grid.generation,S.grid.layout,S.grid.plan&&S.grid.plan.boundary]);
   if(setup.dataset.range!==key){
     setup.dataset.range=key;
@@ -5448,6 +5505,7 @@ function planMount(lab){
   lab.querySelector('[data-plan-legacy]').hidden=!!S.grid.plan;
   lab.querySelector('[data-draw-jump]').hidden=busy;
   lab.querySelector('[data-tools-fold]').hidden=busy;
+  lab.querySelector('#labToolbar').hidden=busy;
   if(window.MapEdits)MapEdits.mount(lab);if(window.MapAudit)MapAudit.mount(lab);
 }
 document.addEventListener('click',function(e){
@@ -8211,6 +8269,7 @@ function mapToolsHtml(hostId,editable){
     +'<div class="map-tools-row">'+(editable?button('view','보기·이동')+button('paint','구역 칠하기'):'')
     +button('zoom-out','축소')+'<output class="map-zoom" data-map-zoom="'+hostId+'">100%</output>'+button('zoom-in','확대')
     +button('fit','전체 맞춤')+button('expand','지도 크게 보기')
+    +(hostId==='consMap'?'<button type="button" class="btn sm" data-map-field aria-pressed="'+document.body.classList.contains('map-field')+'" title="지도 버튼과 글자를 키우고 대비를 높입니다">현장 모드</button>':'')
     +(hostId==='consMap'?'<button type="button" class="btn sm" data-grid-find="toggle" aria-expanded="false">격자 찾기</button>':'')+'</div>'
     +(hostId==='consMap'?gridFinderHtml():'')
     +'<div class="offline-map-status" data-offline-map-status role="status" hidden><span></span><button type="button" class="btn sm" data-offline-action="reconnect">온라인 지도 다시 연결</button></div>'
@@ -10110,7 +10169,7 @@ function bindConsole(root){
         ||['eventSearch','eventTypeFilter','eventStatusFilter'].indexOf(el.id)>=0
         ||el.closest('[data-map-lab]')||el.hasAttribute('data-tools-fold')||el.closest('[data-map-audit]')||el.hasAttribute('data-lab-open')||el.hasAttribute('data-grid-find')||el.hasAttribute('data-grid-query')||el.hasAttribute('data-map-layer')||(el.hasAttribute('data-map-action')&&el.dataset.mapAction!=='paint')
         ||el.hasAttribute('data-priority-toggle')
-        ||el.hasAttribute('data-theme-target')
+        ||el.hasAttribute('data-theme-target')||el.hasAttribute('data-map-field')
         ||['toggle','close'].includes(el.getAttribute('data-onboard-action'))
         ||el.id==='btnOpenDisplay'||el.id==='btnCloseDrawer'||el.id==='btnMoreNav';
       if(!safe)el.disabled=true;
@@ -13748,30 +13807,31 @@ function mountMapLab(workspace,ready){
     lab=document.createElement('div');lab.className='map-lab';
     var keys=Object.keys(labNames);
     lab.innerHTML='<div data-plan-header></div>'
-      +'<button type="button" data-tools-fold class="btn" aria-expanded="false" aria-controls="labToolbar">지도 도구 펼치기</button>'
-      +'<div id="labToolbar" class="lab-row lab-toolbar"><strong data-plan-prompt>수색 범위 지정</strong><button class="btn" type="button" data-range-draw>사각형 그리기</button>'
-      +'<span data-plan-buttons></span><details data-sector-tools hidden><summary>경계·섹터 편집</summary></details><button class="btn" type="button" data-range-all>지도 전체를 범위로</button>'
-      +'<span data-map-edits></span>'
-      +keys.map(function(k){return '<button type="button" class="btn" data-lab-open="'+k+'" aria-expanded="false">'+labNames[k]+'</button>';}).join('')
-      +'<button type="button" class="btn" data-draw-jump>마커·경로</button><button type="button" class="btn" data-plan-reset>다시 나누기</button>'
-      +'<details data-map-audit><summary>수색 공백 확인</summary><div></div></details>'
-      +'</div>'+keys.map(function(k){return '<div data-map-lab="'+k+'" hidden>'+labTool(k).html()+'</div>';}).join('')
       +'<div class="sector-setup" hidden>'
-      +'<strong>섹터 나누기</strong><button class="btn" type="button" data-plan-create="one">분할 없이 한 구역</button>'
-      +'<details><summary>개수로 나누기</summary><div><label>섹터 수 <input type="number" min="2" max="128" required inputmode="numeric"></label><button type="button" class="btn primary" data-plan-create="count">균등 분할</button></div></details>'
-      +'<details><summary>면적으로 나누기</summary><div><label>최대 면적(m²) <input type="number" min="1" required inputmode="numeric"></label><button type="button" class="btn primary" data-plan-create="area">균등 분할</button></div></details>'
-      +'<details><summary>격자로 나누기</summary><div><label class="range-size">행 <input data-range-size="rows" type="number" min="1" max="12" required inputmode="numeric"></label>'
+      +'<strong>2단계 · 섹터 나누기</strong><button class="btn" type="button" data-plan-create="one">한 구역 유지</button>'
+      +'<details name="sector-method"><summary>개수로 나누기</summary><div><label>섹터 수 <input type="number" min="2" max="128" required inputmode="numeric"></label><button type="button" class="btn primary" data-plan-create="count">균등 분할</button></div></details>'
+      +'<details name="sector-method"><summary>면적으로 나누기</summary><div><label>최대 면적(m²) <input type="number" min="1" required inputmode="numeric"></label><button type="button" class="btn primary" data-plan-create="area">균등 분할</button></div></details>'
+      +'<details name="sector-method"><summary>격자로 나누기</summary><div><label class="range-size">행 <input data-range-size="rows" type="number" min="1" max="12" required inputmode="numeric"></label>'
       +'<label class="range-size">열 <input data-range-size="cols" type="number" min="1" max="12" required inputmode="numeric"></label>'
       +'<button class="btn primary" type="button" data-plan-create="grid">경계 안에 분할</button>'
       +'<span class="note" data-sector-count aria-live="polite">행과 열을 각각 1~12로 입력하세요.</span>'
-      +'<span data-plan-legacy><button class="btn" type="button" data-sector-create>A1 격자 칠하기 사용</button> 기존 방식 · 담당 직접 입력</span></div></details></div>'
+      +'<span data-plan-legacy><button class="btn" type="button" data-sector-create>A1 격자 칠하기 사용</button> 기존 방식 · 담당 직접 입력</span></div></details>'
+      +'<details name="sector-method" data-plan-manual><summary>선으로 나누기</summary><div></div></details></div>'
+      +'<div class="lab-row lab-toolbar"><strong data-plan-prompt>1단계 · 수색 범위 지정</strong><button class="btn" type="button" data-range-draw>사각형 그리기</button>'
+      +'<span data-plan-buttons></span><details data-sector-tools hidden><summary>경계·섹터 편집</summary></details><button class="btn" type="button" data-range-all>지도 전체를 범위로</button>'
+      +'<span data-map-edits></span>'
+      +'<button type="button" class="btn" data-draw-jump>마커·경로</button><button type="button" class="btn" data-plan-reset>다시 나누기</button>'
+      +'<details data-map-audit><summary>수색 공백 확인</summary><div></div></details>'
+      +'<button type="button" data-tools-fold class="btn" aria-expanded="false" aria-controls="labToolbar">측정·기록 도구</button></div>'
+      +'<div id="labToolbar" class="lab-row">'+keys.map(function(k){return '<button type="button" class="btn" data-lab-open="'+k+'" aria-expanded="false">'+labNames[k]+'</button>';}).join('')+'</div>'
+      +keys.map(function(k){return '<div data-map-lab="'+k+'" hidden>'+labTool(k).html()+'</div>';}).join('')
       +'<details id="plan-ops"><summary>섹터 지휘 · 담당·상태·특이사항</summary><div></div></details>'
       +'<details data-plan-search><summary>장소·좌표 검색</summary>'+placeSearchHtml('planPlace','plan')+'</details><div data-plan-summary></div>';
     workspace.querySelector('.map-tools').before(lab);
     lab.querySelector('[data-tools-fold]').onclick=function(){
       var open=this.getAttribute('aria-expanded')!=='true';
-      this.setAttribute('aria-expanded',String(open));this.textContent=open?'지도 도구 접기':'지도 도구 펼치기';
-      if(!open){openMapLab(lab,'');lab.querySelector('[data-map-audit]').open=false;}
+      this.setAttribute('aria-expanded',String(open));this.textContent=open?'도구 접기':'측정·기록 도구';
+      if(!open)openMapLab(lab,'');
     };
   }
   lab.hidden=!ready;
@@ -14329,6 +14389,7 @@ async function boot(){
     }catch(e){}
   } else {
     document.body.className = 'mode-console';
+    try{applyMapField(localStorage.getItem(MAP_FIELD_KEY)==='1');}catch(e){}
     document.title = 'STAY UP v'+APP_VERSION+' — 입력 화면';
     $('board').hidden = true;
     if(acquireEditorLock())heldEditorLock=true;

@@ -330,7 +330,12 @@ async function mapSectorWorkflow(){
   click('[data-stage-action=gridonly]');
   W.S.crew.push(W.JSON.parse(JSON.stringify({id:W.uid(),name:'지상1팀',role:'관측',inAt:W.localDateTime(new W.Date()),outAt:''})));
   click('[data-plan-draw=polygon]');tap(10,10);tap(90,10);tap(90,90);tap(10,90);
-  click('[data-plan-draw=apply]');click('[data-plan-draw=cut]');tap(30,30);tap(30,70);
+  click('[data-plan-draw=apply]');
+  click('.sector-setup details summary');click('[data-plan-manual] summary');
+  ok('분할 방법은 선택한 항목만 펼치고 직선과 꺾은선을 함께 제공한다',
+    W.document.querySelectorAll('.sector-setup details[open]').length===1
+    &&el('[data-plan-draw=cut]').offsetHeight>0&&el('[data-plan-draw=path]').offsetHeight>0);
+  click('[data-plan-draw=cut]');tap(30,30);tap(30,70);
   click('[data-plan-draw=apply]');
   ok('두 점으로 수색 경계를 나눠 두 개의 섹터를 생성한다',W.planActive()&&W.gridStats().total===2&&!workspaceHost().querySelector('.gcell'));
   var small=W.S.grid.plan.sectors.find(function(a){return W.SectorGeometry.area(a.points)<.25;});
@@ -341,6 +346,9 @@ async function mapSectorWorkflow(){
   var saved=W.migrate(W.S).grid.plan;
   ok('담당과 위험 표시를 복원하고 실제 위치는 바꾸지 않는다',saved.sectors.some(function(a){return a.hazard&&a.by[0]==='crew:'+W.S.crew[0].id;})&&!W.S.grid.equipment.length);
   var before=JSON.stringify(W.S.grid.plan);
+  ok('지휘 단계에서 측정·기록 도구는 접혀 있다',!el('#labToolbar').offsetHeight&&el('[data-tools-fold]').offsetHeight>0);
+  click('[data-tools-fold]');
+  ok('도구를 열면 시간별 재생을 선택할 수 있다',el('[data-lab-open=timeline]').offsetHeight>0);
   click('[data-lab-open=timeline]');click('[data-time-action=next]');
   ok('과거 시점에는 이후의 담당·위험 상태를 표시하지 않는다',W.stayTimeline.active()&&W.getComputedStyle(el('#consMap .plan-layer')).display!=='none'&&!el('#consMap .plan-layer').textContent.includes('위험'));
   click('[data-time-action=live]');

@@ -205,7 +205,23 @@ async function runMobileMapPins(){
           });
         }
         ok(name+' 네 모서리의 좌표 라벨이 지도 밖으로 잘리지 않는다',edgesVisible);
-        if(expanded)W.closeMapWorkspace();
+        if(expanded){
+          var doc=W.document,dialog=doc.querySelector('.map-dialog'),tools=dialog.querySelector('[data-map-tools-toggle]');
+          var field=dialog.querySelector('[data-map-field]'),state=W.JSON.stringify(W.S);
+          tools.click();field.click();
+          var panel=dialog.querySelector('[data-map-tools-panel]').getBoundingClientRect();
+          var zoom=dialog.querySelector('.map-view-controls').getBoundingClientRect();
+          ok(name+' 현장 모드는 버튼을 키우고 도구 아래에 한 손 조작 공간을 남긴다',
+            field.getAttribute('aria-pressed')==='true'&&field.offsetHeight>=52&&panel.height>0&&panel.bottom<=zoom.top
+            &&tools.getBoundingClientRect().top>=zoom.bottom
+            &&Array.from(dialog.querySelectorAll('.map-dialog-head button,.map-view-controls button')).every(function(b){
+              var r=b.getBoundingClientRect();return r.height>=52&&r.width>=52&&r.left>=0&&r.right<=width&&r.bottom<=W.innerHeight;
+            }));
+          field.click();tools.click();
+          ok(name+' 현장 모드 해제 후 수색 기록과 판 번호가 유지된다',
+            field.getAttribute('aria-pressed')==='false'&&W.JSON.stringify(W.S)===state);
+          W.closeMapWorkspace();
+        }
       }
     }
   }finally{
