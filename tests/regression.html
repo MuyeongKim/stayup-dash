@@ -139,7 +139,10 @@ async function loadMap(w, h, color, keepPending){
   W.fileToMap(new W.File([blob], 'm.png', {type:'image/png'}));
   await wait(2200);
   // 기존 격자 검사는 사용자가 지도 전체에 격자를 적용한 상태에서 시작한다.
-  if(!keepPending && W.gridPending())W.document.querySelector('[data-range-all]').click();
+  if(!keepPending && W.gridPending()){
+    W.document.querySelector('[data-range-all]').click();
+    W.createSectors(W.gridRows(),W.gridCols());
+  }
 }
 
 async function runMobileMapPins(){

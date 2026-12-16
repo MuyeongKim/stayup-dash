@@ -79,6 +79,12 @@ try{
  const beforeLayout=await page.evaluate(()=>JSON.parse(JSON.stringify(S)));await page.locator('#fieldTools [data-field-action="layout-apply"]').click();
  await page.waitForFunction(()=>S.grid.layout&&S.grid.layout.angle===25);
  check('회전 격자 적용은 새 세대를 만들고 이전 C3·담당·좌표 이력 보존',await page.evaluate(old=>S.grid.generation!==old.grid.generation&&Object.keys(S.grid.cells).length===0&&S.grid.history.at(-1).grid.cells.C3.by==='드론'&&S.grid.history.at(-1).drones[0].zone===old.drones[0].zone,beforeLayout));
+ check('회전 범위만 확정한 상태에는 섹터가 없다',await page.evaluate(()=>gridPending()&&!document.querySelector('#consMap .gcell')));
+ await page.locator('.sector-setup summary').filter({hasText:'격자로 나누기'}).click();
+ await page.locator('[data-range-size="rows"]').fill('5');
+ await page.locator('[data-range-size="cols"]').fill('6');
+ await page.locator('[data-sector-create]').click();
+ await openFieldTools(page);
  check('회전 격자의 중심 좌표와 역변환 일치',await page.evaluate(()=>{const p=FieldGeometry.point(S.grid.layout,.5,.5),q=FieldGeometry.local(S.grid.layout,p.x,p.y);return Math.abs(q.x-.5)<1e-9&&Math.abs(q.y-.5)<1e-9&&document.querySelectorAll('#consMap .field-grid .gcell').length===30;}));
  await page.locator('#field-region-name').fill('가상 능선 구역');await page.locator('[data-field-action="region"]').click();
  const shapeRect=await page.locator('#consMap .mapfit').boundingBox();

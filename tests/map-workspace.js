@@ -3,6 +3,7 @@
 'use strict';
 
 async function runMapWorkspace(){
+  await mapSectorWorkflow();
   await mapRangeAndHistory();
   await mapWorkspaceGeometry();
   await mapWorkspaceFind();
@@ -309,7 +310,92 @@ async function mapWorkspaceAlerts(){
   W.setSaveStatus(true,'');
 }
 
+async function mapSectorWorkflow(){
+  await reload();gotoSection('sec-grid');await wait(100);
+  group('수색 범위와 섹터 운영');
+  function el(selector){return W.document.querySelector(selector);}
+  function click(selector){el(selector).click();}
+  function tap(x,y){workspaceTap(workspacePoint(x,y));}
+  click('[data-stage-action=gridonly]');
+  click('[data-plan-draw=circle]');tap(2,2);
+  ok('지도 밖으로 나간 원은 확정할 수 없다',el('[data-plan-draw=apply]').disabled&&!W.S.grid.plan);
+  tap(50,50);click('[data-plan-draw=apply]');
+  ok('원형 범위만 확정하면 최종목격 핀과 외곽선만 남는다',W.S.grid.pinLast&&W.S.grid.plan.circle.r===100&&!W.planActive()&&W.gridStats().total===0);
+  el('[data-plan-create=area]').parentElement.querySelector('input').value='10000';
+  click('[data-plan-create=area]');
+  ok('면적 분할 미리보기에서 확정 전까지 상태를 바꾸지 않는다',W.PlanDraw.active()&&!W.planActive());
+  click('[data-plan-draw=apply]');
+  ok('최대 면적으로 자동 분할해도 범위가 보존된다',W.gridStats().total===4&&W.S.grid.plan.sectors.every(function(a){return W.planArea(a.points)<=10000;})&&W.planTiles(W.planBoundary(),W.S.grid.plan.sectors));
+  await reload();gotoSection('sec-grid');await wait(100);
+  click('[data-stage-action=gridonly]');
+  W.S.crew.push(W.JSON.parse(JSON.stringify({id:W.uid(),name:'지상1팀',role:'관측',inAt:W.localDateTime(new W.Date()),outAt:''})));
+  click('[data-plan-draw=polygon]');tap(10,10);tap(90,10);tap(90,90);tap(10,90);
+  click('[data-plan-draw=apply]');click('[data-plan-draw=cut]');tap(30,30);tap(30,70);
+  click('[data-plan-draw=apply]');
+  ok('두 점으로 수색 경계를 나눠 두 개의 섹터를 생성한다',W.planActive()&&W.gridStats().total===2&&!workspaceHost().querySelector('.gcell'));
+  var small=W.S.grid.plan.sectors.find(function(a){return W.SectorGeometry.area(a.points)<.25;});
+  W.PlanOps.select(small.id);click('[data-plan-assign]');
+  var status=el('[data-plan-status]');status.value='2';status.dispatchEvent(new W.Event('change',{bubbles:true}));
+  click('[data-plan-hazard]');
+  ok('면적 완료율과 섹터 완료율을 분리한다',W.gridStats().pct===50&&Math.abs(W.planStats().pct-25)<.2);
+  var saved=W.migrate(W.S).grid.plan;
+  ok('담당과 위험 표시를 복원하고 실제 위치는 바꾸지 않는다',saved.sectors.some(function(a){return a.hazard&&a.by[0]==='crew:'+W.S.crew[0].id;})&&!W.S.grid.equipment.length);
+  var before=JSON.stringify(W.S.grid.plan);
+  click('[data-lab-open=timeline]');click('[data-time-action=next]');
+  ok('과거 시점에는 이후의 담당·위험 상태를 표시하지 않는다',W.stayTimeline.active()&&W.getComputedStyle(el('#consMap .plan-layer')).display!=='none'&&!el('#consMap .plan-layer').textContent.includes('위험'));
+  click('[data-time-action=live]');
+  ok('현재로 돌아오면 기존 섹터 상태를 유지한다',el('#consMap .plan-layer').textContent.includes('위험')&&JSON.stringify(W.S.grid.plan)===before);
+  click('[data-plan-draw=edges]');
+  workspacePointer('pointerdown',workspacePoint(30,50));workspacePointer('pointermove',workspacePoint(39,50));workspacePointer('pointerup',workspacePoint(39,50));
+  click('[data-plan-draw=apply]');
+  ok('공유 경계를 옮기면 담당을 유지하고 변경된 섹터의 완료 상태만 초기화한다',!W.PlanDraw.active()&&W.gridStats().pct===0&&W.S.grid.plan.sectors.some(function(a){return a.by.length;})&&W.S.grid.history.at(-1).grid.plan.sectors.some(function(a){return a.s===2;}));
+  click('[data-plan-reset]');click('[data-plan-create=one]');click('[data-plan-draw=apply]');
+  ok('재분할 시 이전 경계를 보관하고 한 구역으로 관리할 수 있다',W.gridStats().total===1&&W.S.grid.history.at(-1).grid.plan.sectors.length===2);
+  function draw(action){click('[data-plan-draw='+action+']');}
+  draw('path');tap(40,5);tap(60,38);tap(45,70);tap(50,95);draw('apply');
+  ok('꺾은선으로 섹터를 나누고 원래 면적을 보존한다',W.gridStats().total===2&&W.planTiles(W.planBoundary(),W.S.grid.plan.sectors));
+  var area=W.planStats().total;
+  draw('exclude');draw('apply');
+  ok('제외 면적·섹터 수를 진행률 분모에서 뺀다',W.gridStats().total===1&&W.planStats().total<area&&Math.abs(W.planStats().total+W.planStats().excluded-area)<.01);
+  var count=W.S.events.length;
+  click('[data-map-edit=undo]');
+  ok('실행 취소는 활동일지를 지우지 않는다',W.gridStats().total===2&&W.S.events.length>count);
+  click('[data-map-edit=redo]');
+  ok('다시 실행은 제외 설정을 복원한다',W.gridStats().total===1&&W.planStats().excluded>0);
+  draw('exclude');draw('apply');
+  var other=W.S.grid.plan.sectors.find(function(a){return a.id!==el('[data-plan-target]').value;});
+  var pt=W.SectorGeometry.center(other.points);draw('merge');tap(pt.x*100,pt.y*100);draw('apply');
+  ok('인접 섹터 병합 후 면적 보존',W.gridStats().total===1&&Math.abs(W.planStats().total-area)<.01);
+  draw('resplit');draw('apply');
+  ok('선택 섹터 재분할',W.gridStats().total===2);
+  W.PlanOps.select(W.S.grid.plan.sectors[0].id);click('[data-plan-assign]');click('[data-plan-start]');
+  el('[data-plan-note-text]').value='북측 확인';el('[data-plan-note]').requestSubmit();
+  var first=W.migrate(W.S).grid.plan.sectors[0];
+  ok('수색 시작·보고시각·특이사항이 백업에 남는다',first.startedAt>0&&first.reportedAt>=first.startedAt&&first.notes[0].text==='북측 확인');
+  el('[data-map-audit]').open=true;await wait(60);
+  ok('미배정 구역만 강조',el('[data-audit-filter=free]').innerText.includes('1')&&!!el('#consMap .audit-layer'));
+  el('[data-map-audit]').open=false;
+  click('[data-lab-open=timeline]');
+  var jump=el('[data-history-jump]');jump.selectedIndex=1;jump.dispatchEvent(new W.Event('change',{bubbles:true}));
+  ok('과거 경계로 이동할 때 현재 진행률을 숨긴다',W.stayTimeline.active()&&!!el('#consMap .replay-layer')&&W.getComputedStyle(el('[data-plan-progress]')).display==='none');
+  click('[data-time-action=live]');
+  ok('재생 종료 후 현재 경계와 진행률 복원',!W.stayTimeline.active()&&!el('#consMap .replay-layer')&&W.getComputedStyle(el('[data-plan-progress]')).display!=='none');
+}
+
 async function mapRangeAndHistory(){
+  await reload();gotoSection('sec-grid');await wait(100);
+  group('새 수색 · 범위 우선');
+  ok('새 수색은 입력·현황 모두 빈 지도에서 시작한다',W.gridPending()&&!W.document.querySelector('.gcell')&&W.gridStats().total===0);
+  var legacy=W.defaultState();delete legacy.grid.awaitingRange;
+  ok('구버전 빈 상황의 기본 5×6은 섹터로 만들지 않는다',W.migrate(legacy).grid.awaitingRange);
+  legacy.grid.cells.B2=W.JSON.parse('{"s":2,"by":"지상"}');
+  var restored=W.migrate(legacy);
+  ok('기존 B2 섹터와 담당이 있는 상황은 유지한다',!restored.grid.awaitingRange&&restored.grid.cells.B2.by==='지상');
+  W.document.querySelector('[data-stage-action="gridonly"]').click();
+  ok('사진 없는 범위 지정도 빈 화면에서 시작한다',!W.fieldEdit&&W.document.querySelector('[data-plan-draw=polygon]')&&!workspaceHost().querySelector('.gcell,.field-draft'));
+  W.cancelFieldEdit();
+  W.document.querySelector('[data-range-all]').click();
+  ok('전체 범위 선택만으로는 섹터가 생기지 않는다',W.gridPending()&&W.S.grid.layout&&W.S.grid.layout.w===1&&!workspaceHost().querySelector('.gcell'));
   await reload();W.loadSample();await wait(100);
   gotoSection('sec-grid');await wait(100);
   group('지도 범위와 기록 조회');
@@ -326,6 +412,7 @@ async function mapRangeAndHistory(){
   ok('격자 선택 전에는 빠른 기록으로 임의의 칸이 생기지 않는다',!W.quickApplyState('zone',null,Date.now(),['A1'],'A1')&&W.gridPending());
   click('[data-range-draw]');
   var bar=doc.querySelector('.field-editbar');
+  ok('그리기 시작 시 기본 범위·섹터가 생성되지 않는다',!workspaceHost().querySelector('.gcell,.field-draft')&&bar.querySelector('[data-field-action="layout-apply"]').disabled);
   ok('격자 입력부가 그림을 덮지 않는다',bar.getBoundingClientRect().top>=workspaceHost().getBoundingClientRect().bottom-1);
   click('.field-editbar [data-field-action="cancel"]');
   ok('초안 취소 후에도 사진만 표시한다',W.gridPending()&&!W.fieldEdit);
@@ -345,11 +432,15 @@ async function mapRangeAndHistory(){
   dragRange(90,90,70,70,'pointercancel');
   ok('조작 중 취소하면 조정 전 초안으로 돌아간다',workspaceNear(W.fieldForm.layout.w,.7,.01)&&Number(doc.getElementById('field-w').value)>69);
   dragRange(90,90,80,85);
+  ok('수색 범위 초안에 분할선이 없다',!workspaceHost().querySelector('.range-preview,.gcell'));
+  click('.field-editbar [data-field-action="layout-apply"]');
+  ok('범위 확정 후에도 외곽선만 저장한다',W.gridPending()&&W.gridStats().total===0&&W.migrate(W.S).grid.layout&&W.migrate(W.S).grid.awaitingRange&&workspaceHost().querySelector('.search-boundary')&&!workspaceHost().querySelector('.gcell'));
+  ok('행과 열을 고르기 전에는 섹터를 지정하지 않는다',!doc.querySelector('.sector-setup').hidden&&doc.querySelector('[data-range-size]').value===''&&!W.createSectors(0,6));
   ['rows','cols'].forEach(function(key,i){
     var input=doc.querySelector('[data-range-size="'+key+'"]');input.value=i?7:4;
     input.dispatchEvent(new W.Event('input',{bubbles:true}));
   });
-  click('.field-editbar [data-field-action="layout-apply"]');
+  click('[data-sector-create]');
   ok('직접 그린 범위에만 4행 7열을 적용한다',!W.gridPending()&&W.S.grid.layout&&workspaceNear(W.S.grid.layout.w,.6,.01)&&workspaceHost().querySelectorAll('.gcell').length===28);
   W.focusFieldMap();
   var signature=workspaceSignature(),rev=W.S.meta.revision,initial=W.S.grid.equipment.length;

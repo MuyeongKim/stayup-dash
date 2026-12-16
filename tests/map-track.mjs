@@ -12,8 +12,8 @@ function session(){
     window:{},document:{addEventListener(name,fn){listeners[name]=fn;},getElementById(){return null;}},
     SESSION_EPOCH:'test',stateLifecycleSeq:1,isOnlineMap:()=>false
   };
-  vm.runInNewContext(source.replace('return {html:html,paint:paint};',
-    'return {html,parse,clip,path,track:()=>track,set:value=>track=value};'),env);
+  vm.runInNewContext(source.replace('return {html:html,paint:paint,',
+    'return {html,parse,clip,path,track:()=>track,set:value=>track=value,'),env);
   const api=env.window.stayTrack;
   return {api,env,toggle(){
     listeners.click({target:{closest:()=>({dataset:{trackAction:'toggle'}})}});

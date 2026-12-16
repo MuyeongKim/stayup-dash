@@ -92,10 +92,15 @@ try{
     const start=page.locator('[data-onboard-action="new"]');if(await start.isVisible())await start.click();
     const guide=page.locator('[data-onboard-action="close"]');if(await guide.isVisible())await guide.click();
     await page.locator('#tab-grid').click();
-    check('지도 사진이 없을 때 격자로 시작 선택지가 보임',await page.locator('[data-stage-action="gridonly"]').isVisible()&&!await page.locator('[data-map-host="consMap"][data-map-action="paint"]').first().isVisible());
+    check('지도 사진이 없을 때 빈 지도 범위 지정 선택지가 보임',await page.locator('[data-stage-action="gridonly"]').isVisible()&&!await page.locator('[data-map-host="consMap"][data-map-action="paint"]').first().isVisible());
     const before=await page.evaluate(()=>exportPayload(true));
     await page.locator('[data-stage-action="gridonly"]').click();
-    check('격자로 시작은 저장 자료를 바꾸지 않고 칠하기 단추를 보여 줌',await page.evaluate(b=>exportPayload(true)===b,before)&&await page.locator('[data-map-host="consMap"][data-map-action="paint"]').first().isVisible()&&(await page.locator('[data-map-stage-current]').innerText()).includes('격자만'));
+    check('빈 지도 선택은 자료를 바꾸지 않고 범위 지정부터 시작한다',await page.evaluate(b=>exportPayload(true)===b&&!fieldEdit&&gridPending()&&!document.querySelector('#consMap .gcell'),before));
+    await page.locator('[data-range-all]').click();
+    await page.locator('.sector-setup summary').filter({hasText:'격자로 나누기'}).click();
+    await page.locator('[data-range-size="rows"]').fill('3');
+    await page.locator('[data-range-size="cols"]').fill('4');
+    await page.locator('[data-sector-create]').click();
     await page.locator('[data-map-host="consMap"][data-map-action="paint"]').first().click();
     const fold=page.locator('#sec-grid details:has([data-act="paints"]) > summary').first();
     if(await fold.count()&&await fold.isVisible()&&!await page.locator('#sec-grid [data-act="paints"][data-v="2"]').first().isVisible())await fold.click();

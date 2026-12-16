@@ -95,7 +95,7 @@ try{
     await context.close();}
   /* 13~16. 안내 문구 · 잔량 미입력 · 통신 두절 */
   {const {context,page}=await open();
-    check('준비 순서 안내가 지금 기록의 상태 반영과 격자로 시작을 알려 줌',await page.evaluate(()=>CONSOLE_FLOW.find(s=>s.id==='quick').hint.includes('상태도 함께')&&CONSOLE_FLOW.find(s=>s.id==='grid').hint.includes('격자로 시작')));
+    check('준비 순서 안내가 지금 기록의 상태 반영과 수색 범위 지정을 알려 줌',await page.evaluate(()=>CONSOLE_FLOW.find(s=>s.id==='quick').hint.includes('상태도 함께')&&CONSOLE_FLOW.find(s=>s.id==='grid').hint.includes('수색 범위')));
     await page.evaluate(()=>{const d=S.drones[2];d.battery=null;d.batteryUpdatedAt=0;d.status='flying';d.tookOffAt=localDateTime(new Date(Date.now()-2*60000));d.zone='E5';commit();});
     check('잔량을 넣지 않은 비행 기체는 즉시 복귀가 아니라 잔량 미입력',await page.evaluate(()=>{const r=droneReturnState(S.drones[2]);return r.lv==='warn'&&r.unknown&&!attentionItems().some(a=>a.text==='3호기 즉시 복귀')&&attentionItems().some(a=>a.text==='3호기 배터리 잔량 입력');}));
     const display=await wall(context,page);
