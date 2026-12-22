@@ -36,7 +36,7 @@ jobs:
           "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
 
       - name: 전체 검사
-        run: node scripts/run-tests.mjs --modules "$RUNNER_TEMP/tools/node_modules" --jobs 3 --out "$RUNNER_TEMP/results"
+        run: node scripts/run-tests.mjs --modules "$RUNNER_TEMP/tools/node_modules" --jobs 2 --out "$RUNNER_TEMP/results"
 
       - name: 실패 기록 보관
         if: failure()

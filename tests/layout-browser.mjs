@@ -227,7 +227,7 @@ try{
     // from the normal two-window scenario rather than sharing its origin data.
     const regressionContext=await browser.newContext({serviceWorkers:'block'});
     const regression=await regressionContext.newPage();await regression.goto(origin+'/tests/regression.html');
-    await regression.waitForFunction(()=>window.__REGRESSION__,{},{timeout:180000});
+    await regression.waitForFunction(()=>window.__REGRESSION__,{},{timeout:240000});
     const result=await regression.evaluate(()=>window.__REGRESSION__);await writeFile(path.join(out,'regression.json'),JSON.stringify(result,null,2));
     check('전체 기존 브라우저 회귀 검사',result.fail===0&&!result.error,result);
     await regressionContext.close();

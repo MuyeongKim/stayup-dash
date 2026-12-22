@@ -128,13 +128,16 @@ async function onlineMapSetup(){
   W.commit();gotoSection('sec-grid');await wait(50);
 }
 
+/* 이전 구역 사진은 브라우저 저장소에서 따로 읽는다. 정해진 시간 대신 다 읽을 때까지(최대 10초) 기다린다. */
+async function mapImagesReady(){for(var i=0;i<100&&!W.mapPayloadReady();i++)await wait(100);}
+
 async function onlineMapSettings(){
   await workspaceSetup();group('온라인 지도 · 설정과 자료 보호');
   var before=JSON.stringify(W.S),keys={naver:'regression-naver-browser-key',google:'regression-google-browser-key',kakao:'regression-kakao-browser-key'};
   var saved=W.saveOnlineKeys(onlineMapValue(keys)),loaded=W.getOnlineKeys();
   ok('지도 연결 키는 브라우저 설정에 저장하고 출동 상태를 바꾸지 않는다',
     saved===true&&loaded.naver===keys.naver&&loaded.google===keys.google&&loaded.kakao===keys.kakao&&JSON.stringify(W.S)===before);
-  var exported=W.exportPayload(true);
+  await mapImagesReady();var exported=W.exportPayload(true);
   ok('JSON 보관 파일에 네이버·구글·카카오 연결 키가 들어가지 않는다',
     exported.indexOf(keys.naver)<0&&exported.indexOf(keys.google)<0&&exported.indexOf(keys.kakao)<0);
   var raw=onlineMapValue(W.S);raw.grid.source='https://untrusted.example/map';raw.grid.mapType='arbitrary';
@@ -345,7 +348,7 @@ async function onlineMapNewArea(){
     recovery&&recovery.state&&JSON.stringify(recovery.state.grid.pinFound)===JSON.stringify(old.grid.pinFound)
     &&JSON.stringify(recovery.state.grid.cells)===JSON.stringify(old.grid.cells)
     &&recovery.state.grid.mapId===old.grid.mapId);
-  var payload=W.exportPayload(true),rawRecovery=W.localStorage.getItem(W.RECOVERY_KEY)||'';
+  await mapImagesReady();var payload=W.exportPayload(true),rawRecovery=W.localStorage.getItem(W.RECOVERY_KEY)||'';
   ok('온라인 수색 자료와 복구본에도 연결 키를 포함하지 않는다',
     payload.indexOf('regression-naver-browser-key')<0&&payload.indexOf('regression-google-browser-key')<0
     &&payload.indexOf('regression-kakao-browser-key')<0

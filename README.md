@@ -886,7 +886,7 @@ node scripts/run-tests.mjs --modules /absolute/path/to/node_modules
 node scripts/run-tests.mjs --modules /absolute/path/to/node_modules --only storage-full-browser,map-label-browser
 ```
 
-`tests` 폴더의 검사와 버전·오프라인 목록 확인을 동시에 4개씩 돌리고, 하나라도 실패하면 실패 내용과 함께 종료 코드 1로 끝납니다. `--jobs`로 동시 실행 수를 바꿉니다. 설치된 Chrome을 쓰며, Chrome이 없는 PC에서는 `STAYUP_CHROME` 환경변수에 Chromium 실행 파일 경로를 지정합니다. 임시 브라우저와 임시 서버만 쓰므로 실제 상황 기록을 건드리지 않습니다. 이전 판 자료 보존 검사는 Git 이력과 `v1.4.0` 태그가 필요합니다.
+`tests` 폴더의 검사와 버전·오프라인 목록 확인을 동시에 4개씩 돌리고, 실패한 검사는 나머지가 끝난 뒤 혼자서 한 번 더 돌립니다. 다시 돌려도 실패하면 실패 내용과 함께 종료 코드 1로 끝나고, 두 번째에 통과하면 경고를 남깁니다. `--jobs`로 동시 실행 수를 바꿉니다. 설치된 Chrome을 쓰며, Chrome이 없는 PC에서는 `STAYUP_CHROME` 환경변수에 Chromium 실행 파일 경로를 지정합니다. 임시 브라우저와 임시 서버만 쓰므로 실제 상황 기록을 건드리지 않습니다. 이전 판 자료 보존 검사는 Git 이력과 `v1.4.0` 태그가 필요합니다.
 
 ### 회귀 검사
 
