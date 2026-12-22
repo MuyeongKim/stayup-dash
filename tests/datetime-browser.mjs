@@ -7,7 +7,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {chrome} from './browser-setup.mjs';
+import {chrome,settledBox} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-datetime';await mkdir(out,{recursive:true});
@@ -43,8 +43,8 @@ try{
   for(const [w,h,theme] of [[1366,900,'light'],[1024,768,'light'],[844,400,'dark'],[390,844,'light'],[320,800,'dark']]){
     await page.setViewportSize({width:w,height:h});await page.locator('[data-theme-target="console"][data-theme-value="'+theme+'"]').click();
     for(const item of fields){
-      const input=await reveal(page,item);await input.scrollIntoViewIfNeeded();
-      const box=await input.boundingBox();
+      const input=await reveal(page,item);
+      const box=await settledBox(page,input);
       const parentWidth=await input.evaluate(e=>e.closest('label').parentElement.getBoundingClientRect().width);
       check(w+'×'+h+' '+theme+' · '+item.name+' 날짜/시간 읽기 너비와 값 유지',box.width>=220&&box.x>=0&&box.x+box.width<=w&&await input.inputValue()===item.value&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),{width:box.width,parentWidth});
       if(w===390&&item.sec==='subject'){
@@ -66,7 +66,7 @@ try{
   // A newly recorded event can use a different key order before migration.
   check('재시작 후 여섯 저장 시각과 모든 상태 필드 유지',reopened.every(f=>f.actual===f.expected)&&isDeepStrictEqual(JSON.parse(reloaded),JSON.parse(saved)),{fields:reopened,encodingSame:reloaded===saved});
   const viewer=await context.newPage();viewer.on('pageerror',e=>errors.push(e.message));await viewer.goto(url);await viewer.waitForFunction(()=>typeof S==='object'&&!ownsEditorLock());await viewer.setViewportSize({width:320,height:800});
-  if(await viewer.locator('#onboardingGuide').isVisible())await viewer.locator('[data-onboard-action="close"]').click();const readonly=await reveal(viewer,fields[3]);const rect=await readonly.boundingBox();
+  if(await viewer.locator('#onboardingGuide').isVisible())await viewer.locator('[data-onboard-action="close"]').click();const readonly=await reveal(viewer,fields[3]);const rect=await settledBox(viewer,readonly);
   check('읽기 전용의 저장 시각도 너비를 확보하고 편집권·날짜 값 유지',rect.width>=220&&!await readonly.isEnabled()&&await readonly.inputValue()===fields[3].value&&await page.evaluate(()=>ownsEditorLock())&&await page.evaluate(()=>exportPayload(true))===reloaded);
   check('페이지 실행 오류 없음',errors.length===0,errors);
 }finally{await writeFile(path.join(out,'results.json'),JSON.stringify({passed:results.filter(r=>r.pass).length,total:results.length,failed:results.filter(r=>!r.pass),errors,results},null,2));await browser.close();await new Promise(r=>server.close(r));}

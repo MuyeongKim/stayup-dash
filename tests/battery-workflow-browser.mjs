@@ -6,7 +6,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
-import {chrome} from './browser-setup.mjs';
+import {chrome,settledBox} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-battery-workflow';
@@ -97,10 +97,10 @@ try{
   await page.waitForFunction(()=>!consoleIdleTimer);
   for(const [width,height,theme] of [[390,844,'light'],[320,800,'dark']]){
     await page.setViewportSize({width,height});await page.locator('[data-theme-target="console"][data-theme-value="'+theme+'"]').click();
-    await page.locator('#sec-drone .item[data-di="0"]').scrollIntoViewIfNeeded();
+    await settledBox(page,page.locator('#sec-drone .item[data-di="0"]'));
     check(width+'px 교체 안내와 상태·잔량 입력의 가로 넘침 없음',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)&&await page.locator('#sec-drone .item[data-di="0"]').innerText().then(t=>t.includes('실제 교체 후')));
     await page.screenshot({path:path.join(out,'drone-'+width+'-'+theme+'.png'),scale:'css'});
-    await page.locator('#tab-batt').click();await page.locator('#sec-batt').scrollIntoViewIfNeeded();
+    await page.locator('#tab-batt').click();await settledBox(page,page.locator('#sec-batt'));
     check(width+'px 재고 안내·교체 버튼 접근과 가로 폭 유지',await page.locator('[data-act="battswap"]').isVisible()&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.screenshot({path:path.join(out,'stock-'+width+'-'+theme+'.png'),scale:'css'});await page.locator('#tab-drone').click();
   }

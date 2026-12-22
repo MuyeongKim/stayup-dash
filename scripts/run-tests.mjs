@@ -14,6 +14,8 @@ const option=name=>{const i=process.argv.indexOf(name);return i<0?null:process.a
 const jobs=Math.max(1,Number(option('--jobs'))||4),only=option('--only')?.split(',');
 const modules=option('--modules'),out=path.resolve(option('--out')||path.join(tmpdir(),'stayup-tests'));
 const LIMIT_MS=8*60000;
+// 일출·일몰·야간 판정은 현장 시각을 쓴다. GitHub 검사용 컴퓨터(UTC)에서도 한국 시각으로 돌린다.
+const env={...process.env,TZ:'Asia/Seoul'};
 mkdirSync(out,{recursive:true});
 
 const tasks=[
@@ -36,7 +38,7 @@ if(!queue.length||only&&queue.length!==only.length){console.error('검사 이름
 function run(task){
   return new Promise(resolve=>{
     const started=Date.now(),chunks=[];
-    const child=spawn(process.execPath,task.args,{cwd:root,stdio:['ignore','pipe','pipe']});
+    const child=spawn(process.execPath,task.args,{cwd:root,env,stdio:['ignore','pipe','pipe']});
     const timer=setTimeout(()=>{chunks.push(Buffer.from('\n제한 시간 '+LIMIT_MS/60000+'분 초과\n'));child.kill('SIGKILL');},LIMIT_MS);
     child.stdout.on('data',d=>chunks.push(d));child.stderr.on('data',d=>chunks.push(d));
     child.on('close',code=>{

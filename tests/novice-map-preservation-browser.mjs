@@ -79,8 +79,10 @@ try{
     const key=aiKey(S.ai.candidates[0]);aiResponseDrafts[key]={note:'기존 AI 후보 대응 원문 <보존>',status:'notified'};aiSaveResponse(key);
     addEvent('note','가상 기존 상황 기록','C3',true);commit();
   });
+  // 첫 사진이 이미 있으므로 지도 번호가 바뀌어야 두 번째 사진이 들어간 것이다.
+  const firstMap=await page.evaluate(()=>S.grid.mapId);
   await page.locator('#mapFileInput').setInputFiles({name:'synthetic-current-map.png',mimeType:'image/png',buffer:Buffer.from(images[1],'base64')});
-  await page.waitForFunction(()=>S.grid.hasMap&&mapPayloadReady());
+  await page.waitForFunction(id=>S.grid.mapId!==id&&mapPayloadReady(),firstMap);
   await page.evaluate(()=>{
     const now=Date.now(),drone=S.drones[0];
     S.grid.geo={north:35.96,south:35.89,west:127.16,east:127.28,src:'manual',at:now};

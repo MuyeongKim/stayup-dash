@@ -11,3 +11,14 @@ export async function splitIntoGrid(page,rows=5,cols=6){
   await page.locator('[data-sector-create]').click();
   await page.waitForFunction(n=>document.querySelectorAll('#consMap [data-cell]').length===n,rows*cols);
 }
+
+/* 앱은 입력을 마친 뒤 0.5초쯤에 입력 화면을 다시 그리고, 그 순간 잡고 있던 칸은 새 칸으로 바뀐다.
+   예약된 다시 그리기가 끝난 뒤 위치를 잰다. 칸이 끝내 보이지 않으면 null이므로 검사는 그대로 실패한다. */
+export async function settledBox(page,input){
+  for(let i=0;i<20;i++){
+    await page.waitForFunction(()=>!consoleIdleTimer);
+    try{await input.scrollIntoViewIfNeeded();const box=await input.boundingBox();if(box)return box;}
+    catch(e){if(!/not attached/i.test(e.message))throw e;}
+  }
+  return null;
+}
