@@ -7553,9 +7553,6 @@ function buildGrid(host, interactive){
     return c&&host.contains(c)&&getMapPoint(host,ev.clientX,ev.clientY)?c:null;
   }
   function editingNow(){return interactive&&ownsEditorLock();}
-  host.onfocusin=function(ev){
-    var c=ev.target.closest&&ev.target.closest('.gcell');if(c&&host.contains(c))setGridFocus(c,false);
-  };
   host.onkeydown=function(ev){
     if(ev.key==='Escape'){
       var active=!!(mapGesture||painting||pinMode);cancelMapInteraction();if(pinMode)setPinMode(null);
@@ -7644,10 +7641,19 @@ function buildGrid(host, interactive){
     paintCell(cellEl);finishPaint();
     setTimeout(function(){var nn=document.querySelector('#consMap [data-cell="'+id+'"]');if(nn)nn.focus({preventScroll:true});},0);
   };
-  if(hadGridFocus)setTimeout(function(){setGridFocus(host.querySelector('[data-cell="'+gridFocusId+'"]'),true);},0);
+  /* 바로 되돌린다. 나중으로 미루면 이어지는 renderConsole 이 고른 칸을 알지 못한다. */
+  if(hadGridFocus)setGridFocus(host.querySelector('[data-cell="'+gridFocusId+'"]'),true);
   if(typeof updateMapWorkspaceUi==='function')updateMapWorkspaceUi(host);
 
 }
+/* 마우스로 누른 칸도 기억해야 다시 그린 뒤 같은 칸에서 키보드 조작을 잇는다.
+   요소의 onfocusin 속성은 브라우저가 지원하지 않아 문서에서 받는다. */
+document.addEventListener('focusin',function(ev){
+  var cell=ev.target.closest&&ev.target.closest('#consMap button.gcell');if(!cell)return;
+  gridFocusId=cell.dataset.cell;
+  $('consMap').querySelectorAll('.gcell[tabindex="0"]').forEach(function(c){c.tabIndex=-1;});
+  cell.tabIndex=0;
+});
 window.addEventListener('blur',cancelMapInteraction);
 window.addEventListener('pointerdown',function(ev){if(mapGesture&&ev.pointerType==='touch'&&ev.isPrimary===false)cancelMapInteraction();});
 function renderGridAll(){
@@ -8823,6 +8829,7 @@ function renderConsole(root){
   var focusEntity=focusInside&&activeEl.getAttribute?activeEl.getAttribute('data-focus-entity'):null;
   var focusSection=focusInside&&activeEl.closest?activeEl.closest('.sec'):null;
   var focusSectionId=focusSection?focusSection.id:'';
+  var focusCell=focusInside&&activeEl.matches('#consMap .gcell')?activeEl.dataset.cell:'';
   var focusSelStart = null,focusSelEnd=null,focusSelDirection=null;
   if(focusPath && document.activeElement.selectionStart != null)
     {focusSelStart=activeEl.selectionStart;focusSelEnd=activeEl.selectionEnd;focusSelDirection=activeEl.selectionDirection;}
@@ -8841,10 +8848,12 @@ function renderConsole(root){
   refreshWeatherStatus();
 
   root.scrollTop = scrollTop;
-  var back=null;
-  if(focusKey)root.querySelectorAll('[data-focus-key]').forEach(function(el){if(el.getAttribute('data-focus-key')===focusKey)back=el;});
+  /* 지도는 따로 다시 그려져 칸에 focus-key 가 없을 수 있으므로 칸 번호로 먼저 찾는다. */
+  var back=focusCell?root.querySelector('#consMap [data-cell="'+focusCell+'"]'):null;
+  if(!back&&focusKey)root.querySelectorAll('[data-focus-key]').forEach(function(el){if(el.getAttribute('data-focus-key')===focusKey)back=el;});
   if(!back&&!focusKey&&focusId)root.querySelectorAll('[id]').forEach(function(el){if(el.id===focusId)back=el;});
   if(back&&back.disabled)back=null;
+  if(back&&back.id==='consMap')back.tabIndex=0;  /* 그리기를 막 시작해 지도 전체에 있던 초점 */
   if(!back&&focusEntity)root.querySelectorAll('[data-focus-entity-root]').forEach(function(el){if(el.getAttribute('data-focus-entity-root')===focusEntity)back=el;});
   if(!back&&focusSectionId){var section=root.querySelector('#'+focusSectionId);back=section&&section.querySelector('h2');if(back)back.tabIndex=-1;}
   if(back){
