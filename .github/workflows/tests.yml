@@ -13,7 +13,10 @@ permissions:
 jobs:
   test:
     # 화면 배치 검사는 글꼴에 따라 달라진다. 지금까지 검증한 환경과 같은 macOS(한글 글꼴·Chrome 포함)에서 돌린다.
-    runs-on: macos-latest
+    # macos-latest(애플 칩)는 붐벼서 배정받지 못하고 취소되는 일이 잦아 인텔 맥을 쓴다(2026-12-22 두 컴퓨터 모두 전체 통과).
+    # GitHub은 인텔 맥을 2027년 가을에 없앤다. 그 전에 다른 컴퓨터로 옮긴다.
+    # https://github.blog/changelog/2025-09-19-github-actions-macos-13-runner-image-is-closing-down/
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     steps:
