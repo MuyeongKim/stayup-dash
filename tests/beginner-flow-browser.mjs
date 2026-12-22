@@ -6,6 +6,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
+import {chrome} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-beginner-flow';await mkdir(out,{recursive:true});
@@ -13,7 +14,7 @@ const {chromium}=await import(modules?pathToFileURL(path.join(modules,'playwrigh
 const server=createServer(async(req,res)=>{try{const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root+path.sep))throw Error('Invalid path');res.setHeader('Content-Type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'application/json');res.setHeader('Cache-Control','no-store');res.end(await readFile(p));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=process.argv.includes('--file')?pathToFileURL(path.join(root,'stayup-dash.html')).href:'http://127.0.0.1:'+server.address().port+'/stayup-dash.html';
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({...chrome,headless:true});
 const context=await browser.newContext({viewport:{width:1366,height:900},deviceScaleFactor:2,serviceWorkers:'block',reducedMotion:'reduce'});
 const results=[],errors=[],dialogs=[];
 const check=(name,pass,details)=>{results.push({name,pass:!!pass,details});console.log((pass?'PASS ':'FAIL ')+name);};

@@ -7,6 +7,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const pos=process.argv.indexOf('--modules');
 const modules=pos>=0?process.argv[pos+1]:process.env.STAYUP_TEST_MODULES;
@@ -20,7 +21,7 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(done=>server.listen(0,'127.0.0.1',done));
 const origin='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch({headless:true,channel:'chrome'}),context=await browser.newContext(),page=await context.newPage();
+const browser=await chromium.launch({headless:true,...chrome}),context=await browser.newContext(),page=await context.newPage();
 let checks=0;
 function pass(name){checks++;console.log('PASS '+name);}
 async function setup(p){await p.goto(origin+'/');await p.evaluate(async()=>{

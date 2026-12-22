@@ -1,4 +1,4 @@
-name: 버전 자동 증가
+name: 검사 · 버전 자동 증가 · 배포
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: stayup-dash-version-main
@@ -18,9 +18,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  version-up:
+  test:
     if: github.actor != 'github-actions[bot]'
+    uses: ./.github/workflows/tests.yml
+
+  version-up:
+    # 검사가 하나라도 실패하면 버전을 올리지 않고 공개 사이트도 이전 판을 유지한다.
+    needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
 
     steps:
       - name: 소스 받기
@@ -48,3 +57,32 @@ jobs:
           BASE_SHA: ${{ github.sha }}
           BUMP_TYPE: ${{ steps.bump-type.outputs.type }}
         run: bash scripts/auto-version.sh
+
+  deploy:
+    # 저장소 설정 Pages → Source가 'GitHub Actions'여야 한다.
+    # 'Deploy from a branch'로 두면 검사 결과와 상관없이 main이 바로 공개된다.
+    needs: version-up
+    if: needs.version-up.outputs.commit != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+
+    steps:
+      - name: 검사를 통과한 판 받기
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version-up.outputs.commit }}
+
+      - name: 사이트 파일 묶기
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: .
+
+      - name: 공개 사이트 배포
+        id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

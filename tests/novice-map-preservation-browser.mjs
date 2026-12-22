@@ -1,17 +1,20 @@
 /* Upgrade, view-only journeys and portable backups use synthetic incidents and
  * disposable Chrome contexts. This does not test a real NAVER account or staff. */
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome} from './browser-setup.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-ux-five-fixes-20261105/preservation';
-const before=await readFile(option('--before')||'/tmp/stayup-before-five-fixes.html');
+/* 업그레이드 전 판은 저장소의 v1.4.0 태그에서 꺼낸다(field-workflow 검사와 같은 방식). */
+const before=option('--before')?await readFile(option('--before')):execFileSync('git',['show','v1.4.0:stayup-dash.html'],{cwd:root,maxBuffer:64*1024*1024});
 const sourceDigest=async()=>createHash('sha256').update(await readFile(path.join(root,'stayup-dash.html'))).digest('hex');
 const sourceBefore=await sourceDigest();
 await mkdir(out,{recursive:true});
@@ -27,7 +30,7 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port+'/stayup-dash.html';
-const browser=await chromium.launch({channel:'chrome',headless:true}),contexts=[];
+const browser=await chromium.launch({...chrome,headless:true}),contexts=[];
 const results=[],errors=[],external=[];
 const check=(name,pass,details)=>{results.push({name,pass:!!pass,details});console.log((pass?'PASS ':'FAIL ')+name);};
 async function newContext(viewport={width:1366,height:1000}){
@@ -37,9 +40,10 @@ async function newContext(viewport={width:1366,height:1000}){
   return context;
 }
 const payload=page=>page.evaluate(()=>JSON.parse(exportPayload(true)));
-/* 2026-11-15 지도 선(grid.lines)을 더했다. 구버전 자료를 새 앱으로 열면 빈 목록만 생겨야 하므로 빈 목록만 비교에서 뺀다. */
+/* 2026-11-15 지도 선(lines), v1.9.0 섹터(plan)·재생(replay)·범위 대기(awaitingRange)를 더했다.
+   구버전 자료를 새 앱으로 열면 빈 값만 생겨야 하므로 빈 값만 비교에서 뺀다. 값이 있으면 비교에서 걸린다. */
 const withoutVersion=raw=>{const value=structuredClone(raw);delete value.appVersion;
-  const strip=g=>{if(g&&Array.isArray(g.lines)&&g.lines.length===0)delete g.lines;};
+  const strip=g=>{if(!g)return;for(const k of ['lines','replay'])if(Array.isArray(g[k])&&g[k].length===0)delete g[k];if(g.plan===null)delete g.plan;if(g.awaitingRange===false)delete g.awaitingRange;};
   strip(value.grid);((value.grid&&value.grid.history)||[]).forEach(h=>strip(h.grid));return value;};
 async function settle(page){await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
 async function changeChoices(page){

@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {isDeepStrictEqual} from 'node:util';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules');
@@ -14,7 +15,7 @@ const out=option('--out')||path.join(root,'output/playwright/field');await mkdir
 const legacy=execFileSync('git',['show',(option('--legacy-ref')||'0b7699d')+':stayup-dash.html'],{cwd:root});
 const server=createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost'),f=path.resolve(root,'.'+u.pathname);if(!f.startsWith(root+path.sep))throw Error();res.setHeader('Content-Type',f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'application/json');res.setHeader('Cache-Control','no-store');if(u.pathname==='/blank.html'){res.end('<!doctype html><meta charset="utf-8"><title>격리 시험</title>');return;}res.end(u.searchParams.has('legacy')?legacy:await readFile(f));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port+'/stayup-dash.html';
-const browser=await chromium.launch({channel:'chrome',headless:true}),context=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
+const browser=await chromium.launch({...chrome,headless:true}),context=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
 const results=[],errors=[],external=[];const check=(name,pass,details)=>{results.push({name,pass:!!pass,details});console.log((pass?'PASS ':'FAIL ')+name);};
 async function openFieldTools(page){const tools=page.locator('#fieldTools');if(!await tools.evaluate(e=>e.open))await tools.locator(':scope > summary').click();}
 await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.hostname==='127.0.0.1')return route.continue();external.push(u.origin);return route.abort();});

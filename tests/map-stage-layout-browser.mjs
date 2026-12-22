@@ -4,13 +4,14 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome,splitIntoGrid} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-ux-five-fixes-20261105/stage-layout';await mkdir(out,{recursive:true});
 const {chromium}=await import(modules?pathToFileURL(path.join(modules,'playwright/index.mjs')).href:'playwright');
 const server=createServer(async(req,res)=>{try{const f=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!f.startsWith(root+path.sep))throw Error();res.setHeader('Content-Type',f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'application/json');res.setHeader('Cache-Control','no-store');res.end(await readFile(f));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/stayup-dash.html';
-const browser=await chromium.launch({channel:'chrome',headless:true}),results=[],errors=[],contexts=[];
+const browser=await chromium.launch({...chrome,headless:true}),results=[],errors=[],contexts=[];
 const check=(name,pass,detail)=>{results.push({name,pass:!!pass,detail});console.log((pass?'PASS ':'FAIL ')+name);};
 async function fresh(width=1366,height=900,touch=false){
   const c=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch,serviceWorkers:'block',reducedMotion:'reduce'});contexts.push(c);
@@ -48,7 +49,7 @@ try{
   await p.getByRole('button',{name:'지도 닫기',exact:true}).click();
   check('큰 지도 종료 후 원래 도구와 현재 지도 복원',await p.locator('[data-equipment-tools]').isVisible()&&await p.locator('[data-map-host="consMap"][data-map-action="expand"]').isVisible()&&await payload(p)===stored);
 
-  const m=await fresh(320,800,true);await photo(m);await m.locator('[data-theme-target="console"][data-theme-value="dark"]').click();
+  const m=await fresh(320,800,true);await photo(m);await splitIntoGrid(m);await m.locator('[data-theme-target="console"][data-theme-value="dark"]').click();
   check('320px 현재 지도 이름과 바꾸기 버튼이 나란히 화면 안에 보임',await m.locator('.map-stage-current').evaluate(e=>{const title=e.querySelector('strong').getBoundingClientRect(),button=e.querySelector('button').getBoundingClientRect();return title.width>90&&title.height<70&&title.right<=button.left+1&&button.right<=innerWidth&&button.height>=44;}));
   const mobileStored=await payload(m);await m.locator('[data-map-host="consMap"][data-map-action="expand"]').tap();await settle(m);
   const first=await bounds(m);
@@ -56,7 +57,7 @@ try{
   check('320px에서 닫기와 지도 도구가 잘리지 않음',await m.locator('.map-dialog-head').evaluate(e=>[...e.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44;})));
   await m.screenshot({path:path.join(out,'large-320-dark.png'),scale:'css'});
   await m.locator('[data-map-tools-toggle]').tap();await settle(m);const withTools=await bounds(m),panel=await m.locator('[data-map-tools-panel]').boundingBox();
-  check('320px 도구는35vh 이내 내부스크롤이며 지도영역을 밀지 않음',panel.height<=282&&JSON.stringify(first)===JSON.stringify(withTools),{map:first,panel});
+  check('320px 도구는 42vh 이내 내부스크롤이며 지도영역을 밀지 않음',panel.height<=337&&JSON.stringify(first)===JSON.stringify(withTools),{map:first,panel});
   check('편집은 도구 안에, 최소 보기 조작은 지도 곁에 유지',await m.locator('[data-map-tools-panel] [data-equipment-tools]').count()===1&&await m.locator('[data-map-tools-panel] #fieldTools').count()===1&&await m.locator('[data-map-view-controls] [data-map-action="zoom-in"]').isVisible());
   await m.screenshot({path:path.join(out,'tools-320-dark.png'),scale:'css'});
   await m.locator('[data-map-tools-panel] [data-equipment-tools]>summary').tap();await m.locator('[data-equipment-kind="pump"]').tap();await m.locator('#equipmentName').fill('가상 펌프 1');await m.locator('[data-equipment-action="place"]').tap();

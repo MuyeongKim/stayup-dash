@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
+import {chrome} from './browser-setup.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const moduleIndex = process.argv.indexOf('--modules');
@@ -54,7 +55,7 @@ const origin = await new Promise(resolve => {
 });
 const appURL = origin + '/stayup-dash.html?offline-browser-test=1';
 const launch = () => chromium.launchPersistentContext(profile, {
-  headless: true, channel: 'chrome', serviceWorkers: 'allow',
+  headless: true, ...chrome, serviceWorkers: 'allow',
   viewport: {width: 1440, height: 1000}, deviceScaleFactor: 3,
   args: ['--disable-application-cache']
 });

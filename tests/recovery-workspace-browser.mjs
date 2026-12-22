@@ -7,6 +7,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome,splitIntoGrid} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-recovery-workspace';await mkdir(out,{recursive:true});
@@ -14,7 +15,7 @@ const {chromium}=await import(modules?pathToFileURL(path.join(modules,'playwrigh
 const server=createServer(async(req,res)=>{try{const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root+path.sep))throw Error('Invalid path');res.setHeader('Content-Type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':'application/json');res.setHeader('Cache-Control','no-store');res.end(await readFile(p));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base=process.argv.includes('--file')?pathToFileURL(path.join(root,'stayup-dash.html')).href:'http://127.0.0.1:'+server.address().port+'/stayup-dash.html';
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({...chrome,headless:true});
 const context=await browser.newContext({viewport:{width:1366,height:900},deviceScaleFactor:3,serviceWorkers:'block',reducedMotion:'reduce'});
 const results=[],errors=[],dialogs=[],cancelNext=new Set();
 const check=(name,pass,detail)=>{results.push({name,pass:!!pass,detail});console.log((pass?'PASS ':'FAIL ')+name);};
@@ -38,6 +39,7 @@ async function prepare(page,practice,name,color,cell){
   await page.locator('#tab-grid').click();
   const png=await page.evaluate(color=>{const c=document.createElement('canvas');c.width=1000;c.height=600;c.getContext('2d').fillStyle=color;c.getContext('2d').fillRect(0,0,1000,600);return c.toDataURL('image/png').split(',')[1];},color);
   await page.locator('#mapFileInput').setInputFiles({name:'가상-'+(practice?'연습':'실제')+'-사진.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await page.waitForFunction(()=>S.grid.hasMap&&mapPayloadReady());
+  await splitIntoGrid(page);
   await page.locator('[data-act="pin"][data-p="last"]').click();await page.locator('#consMap [data-cell="'+cell+'"]').press('Enter');await data(page);
 }
 async function exportFile(page,name){const ready=page.waitForEvent('download',d=>!d.suggestedFilename().includes('자동보관'));await page.locator('#sec-data [data-act="export"]').click();const file=await ready;const destination=path.join(out,name+'.json');await file.saveAs(destination);return {path:destination,name:file.suggestedFilename(),data:JSON.parse(await readFile(destination,'utf8'))};}

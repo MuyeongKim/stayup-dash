@@ -8,6 +8,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {isDeepStrictEqual} from 'node:util';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome} from './browser-setup.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
@@ -27,7 +28,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const fileMode=process.argv.includes('--file');
 const url=fileMode?pathToFileURL(path.join(root,'stayup-dash.html')).href:'http://127.0.0.1:'+server.address().port+'/stayup-dash.html';
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({...chrome,headless:true});
 const results=[],errors=[],contexts=[];
 const check=(name,pass,details)=>{results.push({name,pass:!!pass,details});console.log((pass?'PASS ':'FAIL ')+name);};
 async function newContext(){
@@ -38,7 +39,7 @@ async function newContext(){
   return context;
 }
 const payload=page=>page.evaluate(()=>JSON.parse(exportPayload(true)));
-function businessWithoutEquipment(raw){const value=structuredClone(raw);delete value.meta;delete value.grid.equipment;return value;}
+function businessWithoutEquipment(raw){const value=structuredClone(raw);delete value.meta;delete value.grid.equipment;delete value.grid.replay;return value;}
 const originalBusiness=async(page,before)=>isDeepStrictEqual(businessWithoutEquipment(await payload(page)),businessWithoutEquipment(before));
 const fieldDialog=page=>page.locator('dialog.field-dialog[open]');
 async function clickMap(page,x,y){

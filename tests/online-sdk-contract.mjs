@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {chrome} from './browser-setup.mjs';
 // Run: node tests/online-sdk-contract.mjs --modules /absolute/node_modules
 // Omitting --modules uses the project's installed playwright package.
 const moduleIndex=process.argv.indexOf('--modules');
@@ -13,7 +14,7 @@ const html=fs.readFileSync(path.join(repoRoot,'stayup-dash.html'),'utf8');
 const start=html.indexOf('var onlineSDK = (function () {');
 const end=html.indexOf('\n/* 온라인 배경',start);
 const source=html.slice(start,end);
-const browser=await chromium.launch({headless:true,channel:'chrome'});
+const browser=await chromium.launch({headless:true,...chrome});
 let passed=0;
 async function context(config={}){
   const page=await browser.newPage();

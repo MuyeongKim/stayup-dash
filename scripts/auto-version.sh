@@ -16,6 +16,16 @@ for ((attempt=1; attempt<=max_attempts; attempt++)); do
   processed_commit="$(git log origin/main --format='%H' --fixed-strings --grep="기준 커밋: ${base_sha}" -1)"
   if [[ -n "$processed_commit" ]]; then
     echo "기준 커밋 ${base_sha}은 이미 ${processed_commit}에서 처리됐습니다."
+    # 배포만 실패해 다시 실행한 경우, 그 판이 아직 최신이면 배포를 이어간다.
+    if [[ "$processed_commit" == "$(git rev-parse origin/main)" && -n "${GITHUB_OUTPUT:-}" ]]; then
+      echo "commit=${processed_commit}" >> "$GITHUB_OUTPUT"
+    fi
+    exit 0
+  fi
+
+  # 검사는 base_sha에서 했다. 그 뒤 올라온 커밋은 검사하지 않았으므로 섞어 배포하지 않는다.
+  if [[ "$(git rev-parse origin/main)" != "$base_sha" ]]; then
+    echo "검사 중 main에 새 커밋이 올라왔습니다. 새 커밋의 실행이 버전과 배포를 처리합니다."
     exit 0
   fi
 
@@ -40,6 +50,7 @@ for ((attempt=1; attempt<=max_attempts; attempt++)); do
   if git push --atomic origin HEAD:refs/heads/main "refs/tags/v${next_version}"; then
     if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
       echo "version=${next_version}" >> "$GITHUB_OUTPUT"
+      echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
     fi
     echo "v${next_version} 커밋과 태그를 원격에 반영했습니다."
     exit 0

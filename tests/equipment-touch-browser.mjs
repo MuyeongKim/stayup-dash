@@ -6,6 +6,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {isDeepStrictEqual} from 'node:util';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome,splitIntoGrid} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const out=option('--out')||'/tmp/stayup-equipment-touch';await mkdir(out,{recursive:true});
@@ -14,9 +15,9 @@ const {chromium}=await import(modules?pathToFileURL(path.join(modules,'playwrigh
 const server=createServer(async(req,res)=>{try{const f=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!f.startsWith(root+path.sep))throw Error();res.setHeader('Content-Type',f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'application/json');res.end(before&&f.endsWith('/stayup-dash.html')?before:await readFile(f));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=(process.argv.includes('--file')?pathToFileURL(path.join(root,'stayup-dash.html')).href:'http://127.0.0.1:'+server.address().port+'/stayup-dash.html')+'?practice=1';
-const browser=await chromium.launch({channel:'chrome',headless:true}),results=[],errors=[];
+const browser=await chromium.launch({...chrome,headless:true}),results=[],errors=[];
 const check=(name,pass,detail)=>{results.push({name,pass:!!pass,detail});console.log((pass?'PASS ':'FAIL ')+name);};
-const stable=s=>{s=structuredClone(s);delete s.meta;delete s.grid.equipment;return s;};
+const stable=s=>{s=structuredClone(s);delete s.meta;delete s.grid.equipment;delete s.grid.replay;return s;};
 try{
  for(const width of [390,320]){
   const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
@@ -26,6 +27,7 @@ try{
   await page.locator('[data-onboard-action="close"]').tap();await page.locator('#tab-grid').tap();
   const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=1200;c.height=750;const g=c.getContext('2d');g.fillStyle='#dce9df';g.fillRect(0,0,1200,750);return c.toDataURL('image/png').split(',')[1];});
   await page.locator('#mapFileInput').setInputFiles({name:'가상-터치지도.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await page.waitForFunction(()=>S.grid.hasMap&&mapPayloadReady());
+  await splitIntoGrid(page);
   const baseline=await page.evaluate(()=>JSON.parse(exportPayload(true)));
   for(const [kind,cell] of [['pump','B2'],['command','D5'],['drone','D2']]){
    const panel=page.locator('[data-equipment-tools]');if(!await panel.evaluate(e=>e.open))await panel.locator(':scope>summary').tap();

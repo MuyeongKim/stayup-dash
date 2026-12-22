@@ -6,6 +6,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome,splitIntoGrid} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-map-labels';await mkdir(out,{recursive:true});
@@ -13,7 +14,7 @@ const {chromium}=await import(modules?pathToFileURL(path.join(modules,'playwrigh
 const server=createServer(async(req,res)=>{try{const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root+path.sep))throw Error('Invalid path');res.setHeader('Content-Type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':'application/json');res.setHeader('Cache-Control','no-store');res.end(await readFile(p));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=(process.argv.includes('--file')?pathToFileURL(path.join(root,'stayup-dash.html')).href:'http://127.0.0.1:'+server.address().port+'/stayup-dash.html')+'?practice=1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({...chrome,headless:true});
 const context=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
 const results=[],errors=[];
 const check=(name,pass,detail)=>{results.push({name,pass:!!pass,detail});console.log((pass?'PASS ':'FAIL ')+name);};
@@ -32,6 +33,7 @@ try{
   const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=1600;c.height=900;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,800,900);x.fillStyle='#101820';x.fillRect(800,0,800,900);return c.toDataURL('image/png').split(',')[1];});
   await page.locator('#mapFileInput').setInputFiles({name:'가상-명암지도.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
   await page.waitForFunction(()=>S.grid.hasMap&&mapPayloadReady());
+  await splitIntoGrid(page);
   const blank=await page.evaluate(()=>exportPayload(true));
   await page.locator('#consMap [data-cell="A1"]').click();
   check('보기 모드에서 밝은 사진 격자 클릭은 기록을 바꾸지 않음',await page.evaluate(()=>exportPayload(true))===blank);

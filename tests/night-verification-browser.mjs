@@ -9,6 +9,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chrome} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const option=k=>{const i=process.argv.indexOf(k);return i<0?null:process.argv[i+1];};
 const modules=option('--modules'),out=option('--out')||'/tmp/stayup-night-verification';await mkdir(out,{recursive:true});
@@ -16,7 +17,7 @@ const {chromium}=await import(modules?pathToFileURL(path.join(modules,'playwrigh
 const server=createServer(async(req,res)=>{try{const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root+path.sep))throw Error('Invalid path');res.setHeader('Content-Type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':'application/json');res.setHeader('Cache-Control','no-store');res.end(await readFile(p));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port+'/stayup-dash.html?practice=1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({...chrome,headless:true});
 const results=[],errors=[];
 const check=(name,pass,detail)=>{results.push({name,pass:!!pass,detail});console.log((pass?'PASS ':'FAIL ')+name+(pass||detail===undefined?'':' '+JSON.stringify(detail)));};
 async function open(opts={}){
@@ -105,7 +106,7 @@ try{
     check('기체 빠른 갱신에서 통신 두절을 한 번에 기록',await page.evaluate(()=>S.drones[0].status==='commloss'&&S.events.at(-1).type==='accident'));
     await page.evaluate(()=>{const e=S.events.filter(e=>e.type==='accident').at(-1);e.t-=3*60000;commit();});await display.waitForTimeout(1400);
     check('통신 두절이 몇 분째인지 지금 확인에 표시',(await display.locator('#wallAttention').innerText()).includes('1호기 통신 두절 3분째'));
-    await page.locator('[data-drone-quick="quick"] [data-dq-act="commok"]').first().click();
+    await page.locator('[data-drone-quick="quick"] [data-dq-act="commok"]').first().click({noWaitAfter:true});
     check('통신 복구도 한 번에 기록',await page.evaluate(()=>S.drones[0].status==='flying'&&S.events.at(-1).text.includes('통신 복구')));
     /* 17~23. 카드 순서 · 빈 지금 확인 · 교체 없이 대기 · 기상 재확인 · 보고서 미입력 */
     await page.evaluate(()=>{S.drones[2].battery=90;S.drones[2].batteryUpdatedAt=Date.now();S.drones[0].status='ready';S.drones[0].tookOffAt='';S.drones[2].status='flying';S.drones[2].tookOffAt=localDateTime(new Date(Date.now()-60000));commit();});
@@ -148,6 +149,7 @@ try{
     await page.locator('[data-map-host="consMap"][data-map-action="paint"]').first().click();
     const fold=page.locator('#sec-grid details:has([data-act="paints"]) > summary').first();if(await fold.count()&&await fold.isVisible()&&!(await page.locator('#sec-grid [data-act="paints"][data-v="2"]').first().isVisible()))await fold.click();
     await page.locator('#sec-grid [data-act="paints"][data-v="2"]').first().click();
+    await page.locator('#consMap [data-cell="C3"]').scrollIntoViewIfNeeded();
     const c3=await page.locator('#consMap [data-cell="C3"]').boundingBox();await page.mouse.click(c3.x+c3.width/2,c3.y+c3.height/2);await page.waitForTimeout(250);
     check('선이 지나가는 칸도 칠하기로 완료 표시(선 창이 열리지 않음)',await page.evaluate(()=>S.grid.cells.C3&&S.grid.cells.C3.s===2&&!document.querySelector('dialog[open]')));
     await context.close();}

@@ -10,6 +10,7 @@ import {mkdtemp, readFile, writeFile, rename, mkdir, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {chrome} from './browser-setup.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const i=process.argv.indexOf('--modules'),modules=i<0?null:process.argv[i+1];
 const {chromium}=await import(modules?pathToFileURL(path.join(modules,'playwright/index.mjs')).href:'playwright');
@@ -28,7 +29,7 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const url=process.argv.includes('--file')?pathToFileURL(path.join(root,'stayup-dash.html')).href:'http://127.0.0.1:'+server.address().port+'/stayup-dash.html';
-const browser=await chromium.launch({channel:'chrome',headless:true});let passed=0;
+const browser=await chromium.launch({...chrome,headless:true});let passed=0;
 const pass=name=>{passed++;console.log('PASS '+name);};
 try{
   const context=await browser.newContext({viewport:{width:1366,height:900}}),page=await context.newPage();

@@ -1,0 +1,47 @@
+name: 자동 검사
+
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches-ignore:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # 화면 배치 검사는 글꼴에 따라 달라진다. 지금까지 검증한 환경과 같은 macOS(한글 글꼴·Chrome 포함)에서 돌린다.
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 소스 받기
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 이전 판 자료 보존 검사가 옛 커밋과 v1.4.0 태그의 앱을 읽는다.
+          fetch-depth: 0
+
+      - name: Node.js 준비
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: 브라우저 검사 도구 설치
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" --no-save --no-audit --no-fund playwright@1.63.0
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
+
+      - name: 전체 검사
+        run: node scripts/run-tests.mjs --modules "$RUNNER_TEMP/tools/node_modules" --jobs 3 --out "$RUNNER_TEMP/results"
+
+      - name: 실패 기록 보관
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: ${{ runner.temp }}/results
+          retention-days: 7
