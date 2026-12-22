@@ -3106,7 +3106,7 @@ function persistCandidate(candidate){
       var replayGrid=candidate.grid,previousReplay=replayGrid.replay;
       recordMapReplay(candidate);
     }
-    var raw=JSON.stringify(candidate); localStorage.setItem(KEY,raw);
+    var raw=JSON.stringify(candidate); storeMakingRoom(KEY,raw,0);
     if(localStorage.getItem(KEY)!==raw) throw new Error('저장 확인 실패');
     setSaveStatus(true,''); return true;
   }catch(e){
@@ -3115,6 +3115,27 @@ function persistCandidate(candidate){
       else replayGrid.replay=previousReplay;
     }
     console.warn('저장 실패',e); setSaveStatus(false,e&&e.name?e.name:String(e)); return false;
+  }
+}
+function isQuotaError(e){return !!e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22);}
+/* 자동 복구본은 남는 공간을 거의 다 채운다. 그 직후 빈 공간이 기록 한 건보다 작으면 본 기록 저장이 실패하고,
+   상태가 바뀌지 않으니 복구본도 줄지 않아 발견·유인기 경보까지 계속 막힌다. 본 기록이 복구본보다 먼저이므로
+   오래된 자동 복구본부터 비우고 다시 저장한다. keep 세대는 남기며, 다 비워도 안 되면 복구본을 원래대로 둔다. */
+function storeMakingRoom(key,raw,keep){
+  try{localStorage.setItem(key,raw);return;}catch(e){
+    if(!isQuotaError(e))throw e;
+    var before=localStorage.getItem(SNAPKEY),a=getSnapshots(),failure=e;
+    while(a.length>keep){
+      a.shift();
+      try{
+        if(a.length)localStorage.setItem(SNAPKEY,JSON.stringify(a));else localStorage.removeItem(SNAPKEY);
+        localStorage.setItem(key,raw);
+        SAVE_STATUS.backupNote='저장공간이 부족해 오래된 자동 복구본을 비우고 저장했습니다(복구본 '+a.length+'세대). 지금 상황 백업을 저장하세요.';
+        return;
+      }catch(e2){failure=e2;if(!isQuotaError(e2))break;}
+    }
+    if(before!==null&&localStorage.getItem(SNAPKEY)!==before)try{localStorage.setItem(SNAPKEY,before);}catch(ignore){}
+    throw failure;
   }
 }
 function touchState(state){
@@ -3196,9 +3217,9 @@ function createSnapshot(reason){
 function saveRecoveryPoint(reason){
   if(!STORAGE_OK||!epochCurrent()||!ownsEditorLock())return false;
   try{
-    localStorage.setItem(RECOVERY_KEY,JSON.stringify({t:Date.now(),reason:reason||'작업 전',state:S,
-      map:S.grid.mapId?null:(MAPDATA||null)}));
-    gcMapBlobs();return true;
+    storeMakingRoom(RECOVERY_KEY,JSON.stringify({t:Date.now(),reason:reason||'작업 전',state:S,
+      map:S.grid.mapId?null:(MAPDATA||null)}),1);
+    refreshSystemAlert();gcMapBlobs();return true;
   }catch(e){
     try{var st=migrate(S);st.grid.hasMap=false;st.grid.mapId=null;st.grid.mapW=0;st.grid.mapH=0;st.grid.mapKB=0;
       localStorage.setItem(RECOVERY_KEY,JSON.stringify({t:Date.now(),reason:(reason||'작업 전')+' (지도 제외)',state:st,map:null}));return true;}
@@ -3378,7 +3399,7 @@ function applyStateTransaction(nextState,nextMap,mapId,opSeq,opEpoch,fileSeq){
     }
     nextState.grid.mapVer=sanInt(nextState.grid.mapVer,0,2147483646,0)+1;
     touchState(nextState);
-    var raw=JSON.stringify(nextState); localStorage.setItem(KEY,raw);wroteRaw=raw;
+    var raw=JSON.stringify(nextState); storeMakingRoom(KEY,raw,1);wroteRaw=raw;
     if(localStorage.getItem(KEY)!==raw) throw new Error('상태 저장 확인 실패');
     durable=true;
     /* 다른 상황으로 통째로 갈아탄 뒤의 되돌리기는 엉뚱한 칸을 덮어쓴다. */
