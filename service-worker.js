@@ -6,7 +6,7 @@
 'use strict';
 
 /* OFFLINE_SHELL_MANIFEST_BEGIN */
-const SHELL_MANIFEST = {"schema":1,"build":"9a2884e3bc5268163c6edd0e","assets":[{"path":"stayup-dash.html","sha256":"71dc6edcc7ea0d13528f02b4ffede4269c0322247dfd68cce0fc024adc006ba5"},{"path":"offline-map-engine.js","sha256":"790d5762d7f874542f0ff9ab0dc29176f2144e365e006458fa0711b3d5a4845b"},{"path":"vendor/maplibre-gl-5.24.0.js","sha256":"45a9b07a9189ce56054c620a947ccf41e291e58c95e9b61533b740aaa65ee5cb"},{"path":"vendor/maplibre-gl-5.24.0.css","sha256":"ab1e70d59ec40465bae7e7030da2f3ccf28133fd502e62bd598eefbadfd7a732"},{"path":"vendor/pmtiles-4.5.0.js","sha256":"caf981bc46f6327ee7e65d5dc964d89d38a69f60edca2bd4c5c890c21b554c6c"}]};
+const SHELL_MANIFEST = {"schema":1,"build":"ff7fe697e22defcc5bcd7172","assets":[{"path":"stayup-dash.html","sha256":"4c06c233f4fad8475c1574789df6937f0348940b52d4b5b5888198d0b7d40b30"},{"path":"offline-map-engine.js","sha256":"790d5762d7f874542f0ff9ab0dc29176f2144e365e006458fa0711b3d5a4845b"},{"path":"vendor/maplibre-gl-5.24.0.js","sha256":"45a9b07a9189ce56054c620a947ccf41e291e58c95e9b61533b740aaa65ee5cb"},{"path":"vendor/maplibre-gl-5.24.0.css","sha256":"ab1e70d59ec40465bae7e7030da2f3ccf28133fd502e62bd598eefbadfd7a732"},{"path":"vendor/pmtiles-4.5.0.js","sha256":"caf981bc46f6327ee7e65d5dc964d89d38a69f60edca2bd4c5c890c21b554c6c"}]};
 /* OFFLINE_SHELL_MANIFEST_END */
 
 const SHELL_PREFIX = 'stayup-shell-' + SHELL_MANIFEST.build + '-';
