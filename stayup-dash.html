@@ -2245,6 +2245,17 @@ button.plan-chip{min-height:32px;cursor:pointer}
   .map-lab .btn{min-height:44px;white-space:normal;padding:6px}
 
 }
+/* 넓은 입력 화면: 도구를 지도 위에 쌓지 않고 옆에 둔다. 도구를 내려 보는 동안에도 지도는 고정 띠 아래에 남는다.
+   지도 준비 전·크게 보기·현황 화면에 겹친 입력 화면·좁은 화면은 위아래 배치를 그대로 쓴다.
+   마지막 1fr 행이 지도 높이를 받아 도구 사이가 벌어지지 않는다. */
+@media(min-width:1100px){
+  #consoleRoot #sec-grid{overflow:clip}  /* hidden 이면 안쪽 고정(sticky)이 동작하지 않는다 */
+  #consoleRoot #sec-grid #consMapWorkspace:not(.map-needs-source){display:grid;grid-template-columns:minmax(0,1fr) 372px;grid-template-rows:repeat(40,auto) 1fr;column-gap:14px;align-items:start}
+  #consoleRoot #sec-grid #consMapWorkspace:not(.map-needs-source)>*{grid-column:2;min-width:0}
+  #consoleRoot #sec-grid #consMapWorkspace:not(.map-needs-source)>.map-tools{grid-column:1;grid-row:1}
+  #consoleRoot #sec-grid #consMapWorkspace:not(.map-needs-source)>.cons-map{grid-column:1;grid-row:2/42;position:sticky;top:calc(var(--console-bar,140px) + 8px);height:clamp(320px,max(54vh,100vh - 390px),640px)}
+  #consoleRoot #sec-grid #consMapWorkspace:not(.map-needs-source) .equipment-body>.draw-group{padding-left:0;border-left:0}
+}
 
 </style>
 </head>
@@ -8728,6 +8739,8 @@ function organizeConsole(root){
   if(alarm&&emergency)emergency.appendChild(alarm);
   var brief=root.querySelector('.operation-brief'),nav=root.querySelector('.ct-nav');
   var workspaceBar=document.createElement('div');workspaceBar.className='console-workspace-bar';
+  /* 옆에 도구를 둔 지도가 이 띠 바로 아래에 멈추도록 높이를 알린다. */
+  if(typeof ResizeObserver!=='undefined')new ResizeObserver(function(){root.style.setProperty('--console-bar',workspaceBar.offsetHeight+'px');}).observe(workspaceBar);
   brief.before(workspaceBar);workspaceBar.appendChild(brief);workspaceBar.appendChild(nav);
   var timeMode=root.querySelector('#evTimeMode'),targets=root.querySelector('.quick-targets');
   if(timeMode&&targets)targets.appendChild(timeMode.closest('label'));

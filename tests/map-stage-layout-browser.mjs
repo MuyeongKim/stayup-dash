@@ -80,6 +80,25 @@ try{
   check('크기·테마·도구 왕복이 기체·구역·기록·배치 값을 바꾸지 않음',await payload(m)===placed);
   await m.locator('[data-map-host="consMap"][data-map-action="expand"]').tap();await m.locator('[data-map-tools-toggle]').tap();await m.evaluate(()=>{S.safety.manned=true;commit();});
   check('도구를 열어도 기존 유인기 긴급 경보가 도구 밖에 보임',await m.locator('.map-dialog-alert').isVisible()&&await m.locator('.map-dialog-alert').innerText().then(t=>t.includes('유인기 진입')));
+  /* 넓은 입력 화면에서는 도구가 지도를 아래로 밀어내지 않아야 한다. 현장 노트북·태블릿 크기로 본다. */
+  const w=await fresh(1366,900);await photo(w);await splitIntoGrid(w);
+  const view=()=>w.evaluate(()=>{const r=e=>e.getBoundingClientRect(),map=r($('consMap')),bar=r(document.querySelector('.console-workspace-bar')).bottom,cells=[...document.querySelectorAll('#consMap .gcell')];
+    return {top:Math.round(map.top),bottom:Math.round(map.bottom),right:Math.round(map.right),bar:Math.round(bar),cells:cells.length,seen:cells.filter(c=>{const b=r(c);return b.top>=bar-1&&b.bottom<=innerHeight+1;}).length,overflow:document.documentElement.scrollWidth-innerWidth};});
+  const show=async()=>{await w.locator('#tab-mission').click();await w.locator('#tab-grid').click();await settle(w);};
+  for(const [width,height] of [[1366,900],[1920,1080]]){
+    await w.setViewportSize({width,height});await w.locator('[data-map-host="consMap"][data-map-action="paint"]').click();await show();const v=await view();
+    const palette=await w.locator('.map-palette-fold').boundingBox();
+    check(width+'×'+height+' 구역 칠하기 중에도 모든 칸과 칠하기 설정이 한 화면에 함께 보임',v.cells===30&&v.seen===30&&palette.x>=v.right&&palette.y+palette.height<=height&&v.overflow<=1,{...v,palette});
+    await w.screenshot({path:path.join(out,'beside-'+width+'.png'),scale:'css'});
+    await w.locator('[data-equipment-kind="pump"]').scrollIntoViewIfNeeded();await settle(w);const s=await view();
+    check(width+'×'+height+' 표식 도구까지 내려도 지도가 고정 띠 아래에 온전히 남음',s.seen===30&&s.top>=s.bar&&await w.locator('[data-equipment-kind="pump"]').isVisible(),s);
+  }
+  await w.setViewportSize({width:1180,height:820});await show();const tablet=await view();
+  check('태블릿 가로 화면(1180×820)에서도 지도의 80%가 바로 보임',tablet.seen>=24&&tablet.overflow<=1,tablet);
+  await w.locator('[data-map-host="consMap"][data-map-action="expand"]').click();await settle(w);
+  check('넓은 화면에서 크게 보기는 도구를 접고 지도를 가로로 가득 채움',await w.evaluate(()=>$('consMap').getBoundingClientRect().width>innerWidth*.9&&getComputedStyle($('consMapWorkspace')).display==='flex'));
+  await w.getByRole('button',{name:'지도 닫기',exact:true}).click();await w.setViewportSize({width:1024,height:768});await settle(w);
+  check('좁은 화면은 도구와 지도를 위아래로 두고 넘치지 않음',await w.evaluate(()=>getComputedStyle($('consMapWorkspace')).display==='block'&&document.documentElement.scrollWidth<=innerWidth+1));
   check('실행 중 JavaScript 오류 없음',errors.length===0,errors);
 }catch(e){check('전체 시나리오 완료',false,e.stack);}finally{await writeFile(path.join(out,'results.json'),JSON.stringify({passed:results.filter(x=>x.pass).length,total:results.length,results,errors},null,2));await browser.close();await new Promise(r=>server.close(r));}
 assert.equal(results.filter(x=>!x.pass).length,0,JSON.stringify(results.filter(x=>!x.pass)));

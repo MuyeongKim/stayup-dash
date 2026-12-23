@@ -58,7 +58,9 @@ async function preparePlace(page,kind,name,droneId,role){
   if(role)await fieldDialog(page).locator('#equipmentRole').selectOption(role);
   if(name!==undefined)await fieldDialog(page).locator('#equipmentName').fill(name);
   await fieldDialog(page).locator('[data-equipment-action="place"]').click();
-  await fieldDialog(page).waitFor({state:'hidden'});
+  /* 창이 사라진 뒤 앱이 지도 칸으로 초점을 옮긴다. 그 전에 누른 키는 사람에게는 생기지 않는 조작이다. */
+  await page.locator('dialog.field-dialog').waitFor({state:'detached'});
+  await page.waitForFunction(()=>!!document.activeElement.dataset.cell);
 }
 async function openMarker(page,id){
   await page.locator('#consMap [data-equipment-id="'+id+'"]').first().click();

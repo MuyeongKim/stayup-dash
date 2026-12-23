@@ -182,8 +182,10 @@ async function mapWorkspaceEdges(){
   await workspaceSetup(2000,250);group('지도 작업공간 · 여백과 가장자리');
   W.setPinMode('found');
   var host=workspaceHost(),rect=host.getBoundingClientRect(),fit=host.querySelector('.mapfit').getBoundingClientRect();
-  var gap={x:rect.left+rect.width/2,y:(rect.top+fit.top)/2},before=workspaceSignature();
+  var gap={x:rect.left+rect.width/2,y:(rect.top+fit.top)/2,hx:rect.left,hy:rect.top},before=workspaceSignature();
   workspaceTap(gap);
+  /* 누를 때 화면이 스크롤되므로 같은 자리를 지금 지도 위치로 다시 잡는다. */
+  var moved=host.getBoundingClientRect();gap={x:gap.x+moved.left-rect.left,y:gap.y+moved.top-rect.top};
   ok('파노라마 사진 위쪽 빈 여백 클릭은 핀으로 저장하지 않는다',
     fit.top>rect.top+5&&W.getMapPoint(host,gap.x,gap.y)===null&&workspaceSignature()===before&&W.pinMode==='found');
   var invalid=W.placeMapPoint(-1,50);
@@ -421,7 +423,9 @@ async function mapRangeAndHistory(){
   click('[data-range-draw]');
   var bar=doc.querySelector('.field-editbar');
   ok('그리기 시작 시 기본 범위·섹터가 생성되지 않는다',!workspaceHost().querySelector('.gcell,.field-draft')&&bar.querySelector('[data-field-action="layout-apply"]').disabled);
-  ok('격자 입력부가 그림을 덮지 않는다',bar.getBoundingClientRect().top>=workspaceHost().getBoundingClientRect().bottom-1);
+  /* 좁은 화면은 그림 아래, 넓은 화면은 그림 옆에 놓인다. */
+  var barBox=bar.getBoundingClientRect(),hostBox=workspaceHost().getBoundingClientRect();
+  ok('격자 입력부가 그림을 덮지 않는다',barBox.width>0&&(barBox.top>=hostBox.bottom-1||barBox.left>=hostBox.right-1));
   click('.field-editbar [data-field-action="cancel"]');
   ok('초안 취소 후에도 사진만 표시한다',W.gridPending()&&!W.fieldEdit);
   click('[data-range-draw]');
